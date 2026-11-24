@@ -11,7 +11,13 @@
  *   (d) トランスクリプトに終わりがまだ無いが、Stop の hook で終わった（中身が分かるまでの推定。理由 'hook:stop'）。
  *       トランスクリプトが追いついたら (a)〜(c) の判定に戻る（同じターンなので返答タスクは同じもの）
  * 条件が無いターン終了は待たずに done。セッションが別のカードの作業へ移った（後に人間の入力がある）場合も done。
- * manual_done_at は、それより後にターンが始まっていなければ有効（your_turn → done）。
+ * manual_done_at は、それより後にターンが始まっていなければ有効。your_turn と error（利用枠以外）より強い（どちらも done
+ * にする）。running と needs_input には効かない（AI が今動いている・人を待っている事実なので隠さない）。上限待ちは
+ * もともと done。止まった後に再開のタスク（resume_error。`:limit` を除く）を手で完了・対応不要にしたときも、その
+ * エラーの状態を出さない（errorSettled）。
+ * ターンの「エラー」はその終わり方で決まる: API エラーの後に Claude Code が同じターンを続けて正常に終えたターンは
+ * エラーではない（トランスクリプトのパーサが completed にする。取り込みが遅れて記録がまだエラーでも、最後の StopFailure
+ * の後に同じターンの Stop があれば止まっていないとみなす）。続けた先でまたエラーになればエラー。
  * タスクのない your_turn は72時間で done（no_task_expired。D-048 (4)）: YOUR TURN のタスク（reply / review_pr /
  * approve / resume_error。open / snoozed）が1件も無い状態が、起点（待ちの始点とフォローアップが最後に閉じた時刻の
  * 遅い方）から72時間続いたら done にする。needs_input と error には適用しない。
@@ -233,6 +239,13 @@ function rawTurnStop(f: WorkItemFacts, s: SessionFact, t: TurnFact): RawStop {
   const live =
     sig !== undefined && (!res || res.occurredAt <= sig.occurredAt) && t.status !== "completed";
   if (!live && t.status !== "error") return { type: "none" };
+  // 記録はまだエラーで終わっているが、最後の StopFailure の後に正常な終わり（Stop）がある: Claude Code が同じターンを
+  // 続けて終えた（`/login` の後など。トランスクリプトの取り込みが追いつけば completed になる）。止まっていない
+  if (!live) {
+    const lastFailure = lastIndex(hooks, (h) => h.name === "StopFailure");
+    if (lastFailure >= 0 && hooks.slice(lastFailure + 1).some((h) => h.name === "Stop"))
+      return { type: "none" };
+  }
   // 停止のひと続き（anchor まで。その前の最後の「続いた」hook の後から）
   const anchor = live ? sigIdx : lastIndex(hooks, (h) => h.name === "StopFailure");
   let from = 0;
@@ -702,6 +715,33 @@ export function noTaskExpiryAt(
   return origin + settings.replyExpireMs;
 }
 
+/**
+ * 手で完了にした（manual_done_at）のが有効か: それより後にカードのターンが始まっていない（新しいターンで外れる）
+ */
+export function manualDoneValid(f: Pick<WorkItemFacts, "manualDoneAt" | "turns">): boolean {
+  if (f.manualDoneAt === null) return false;
+  const lastStart = f.turns.reduce((m, t) => Math.max(m, t.startedAt), 0);
+  return f.manualDoneAt >= lastStart;
+}
+
+/**
+ * セッション s のエラー（利用枠以外）を利用者が片付けたか: 手で完了にした（manual_done_at が有効）か、止まった後に
+ * 再開のタスク（resume_error。`:limit` を除く）を手で完了（`manual`）・対応不要（`dismissed`）にした
+ */
+export function errorSettled(f: WorkItemFacts, s: SessionFact): boolean {
+  if (manualDoneValid(f)) return true;
+  const stop = sessionStopOf(f, s);
+  if (stop?.kind !== "error") return false;
+  return f.followUps.some(
+    (x) =>
+      x.kind === "resume_error" &&
+      !isLimitResume(x) &&
+      x.closedAt !== null &&
+      x.closedAt >= stop.at &&
+      ((x.status === "done" && x.closeReason === "manual") || x.status === "dismissed"),
+  );
+}
+
 export function deriveStatus(
   facts: WorkItemFacts,
   now: number,
@@ -713,16 +753,21 @@ export function deriveStatus(
   const pick = (r: StatusResult | null) => {
     if (r && (!best || RANK[r.status] > RANK[best.status])) best = r;
   };
-  for (const s of f.sessions) pick(sessionStatus(f, s, now, timing));
+  for (const s of f.sessions) {
+    const r = sessionStatus(f, s, now, timing);
+    // 利用者が片付けたエラー（手で完了にした・再開のタスクを閉じた）は出さない。同じカードの別のセッションの実行中・
+    // 許可待ちは、このエラーに隠れずにそのまま出る
+    if (r?.status === "error" && errorSettled(f, s)) continue;
+    pick(r);
+  }
   // 図つきの問い（ADR 0022）が開いている間は、AI は人の答えを待っている（エラーだけが先）。AI のセッション（記録には
   // 結果の無いツールの呼び出しが残る）の実行中・止まった・終わったの見え方より、問いを優先する
   if ((f.asks?.length ?? 0) > 0 && (best as StatusResult | null)?.status !== "error")
     return { status: "needs_input", reason: "ask_user", estimated: false };
   if (best && RANK[(best as StatusResult).status] > RANK.your_turn) return best;
 
-  const lastStart = f.turns.reduce((m, t) => Math.max(m, t.startedAt), 0);
   const lastEnd = f.turns.reduce((m, t) => Math.max(m, t.endedAt ?? t.startedAt), 0);
-  if (f.manualDoneAt !== null && f.manualDoneAt >= lastStart) {
+  if (manualDoneValid(f)) {
     return { status: "done", reason: "manual", estimated: false };
   }
   // (a) open な PR

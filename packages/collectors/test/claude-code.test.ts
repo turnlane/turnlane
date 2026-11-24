@@ -644,3 +644,195 @@ describe("claude_code: Agent SDK の上のアプリ（T3 Code など。D-360）"
     }
   });
 });
+
+describe("claude_code: API エラーの後に同じターンが続いた（/login の後など）", () => {
+  let dir: string;
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  const SID = "00000000-0000-4000-8000-0000000000e7";
+  const common = {
+    sessionId: SID,
+    isSidechain: false,
+    cwd: "/fixture/repo-g",
+    gitBranch: "feat/branch-g",
+    version: "2.1.300",
+    entrypoint: "cli",
+  };
+  let n = 0;
+  const at = (sec: number) => `2026-11-20T09:07:${String(sec).padStart(2, "0")}.000Z`;
+  const uuid = () => `e7000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
+  const prompt = (sec: number) => ({
+    ...common,
+    type: "user",
+    timestamp: at(sec),
+    uuid: uuid(),
+    promptId: `e7100000-0000-4000-8000-${String(sec).padStart(12, "0")}`,
+    origin: { kind: "human" },
+    promptSource: "suggestion_accepted",
+    message: { role: "user", content: "(prompt)" },
+  });
+  const apiError = (sec: number, error = "authentication_failed") => ({
+    ...common,
+    type: "assistant",
+    timestamp: at(sec),
+    uuid: uuid(),
+    isApiErrorMessage: true,
+    error,
+    message: {
+      id: `msg_e${sec}`,
+      model: "<synthetic>",
+      stop_reason: "stop_sequence",
+      content: [{ type: "text", text: "(api error)" }],
+    },
+  });
+  const localCommand = (sec: number) => ({
+    ...common,
+    type: "system",
+    subtype: "local_command",
+    timestamp: at(sec),
+    uuid: uuid(),
+  });
+  const reply = (sec: number, stop: string, content: object[]) => ({
+    ...common,
+    type: "assistant",
+    timestamp: at(sec),
+    uuid: uuid(),
+    message: { id: `msg_r${sec}`, model: "claude-fixture", stop_reason: stop, content },
+  });
+  const toolUse = (sec: number) =>
+    reply(sec, "tool_use", [{ type: "tool_use", id: `toolu_${sec}`, name: "Read" }]);
+  const toolResult = (sec: number) => ({
+    ...common,
+    type: "user",
+    timestamp: at(sec),
+    uuid: uuid(),
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: `toolu_${sec - 1}` }] },
+  });
+  const sys = (sec: number, subtype: string, extra: object = {}) => ({
+    ...common,
+    type: "system",
+    subtype,
+    timestamp: at(sec),
+    uuid: uuid(),
+    ...extra,
+  });
+  const resumed = [
+    prompt(10),
+    apiError(11),
+    localCommand(39),
+    localCommand(39),
+    { type: "queue-operation", timestamp: at(39), sessionId: SID },
+    reply(41, "tool_use", [{ type: "thinking", thinking: "(t)" }]),
+    toolUse(42),
+    toolResult(43),
+  ];
+  function write(lines: object[]): string {
+    dir = mkdtempSync(join(tmpdir(), "turnlane-resume-"));
+    const p = join(dir, "projects", "-fixture-repo-g");
+    mkdirSync(p, { recursive: true });
+    writeFileSync(join(p, `${SID}.jsonl`), `${lines.map((x) => JSON.stringify(x)).join("\n")}\n`);
+    return dir;
+  }
+  const read = async (lines: object[]) => {
+    const d = write(lines);
+    const ev = await withRootJail([d], () =>
+      readAll(claudeCode, rootFor(claudeCode, d), fixtureCtx()),
+    );
+    return turns(ev);
+  };
+
+  test("エラー → /login → 続けて end_turn で終わった: 1 ターンで completed（end_turn）", async () => {
+    const t = await read([
+      ...resumed,
+      reply(50, "end_turn", [{ type: "text", text: "Done." }]),
+      sys(50, "stop_hook_summary"),
+      sys(50, "turn_duration", { durationMs: 40_000 }),
+    ]);
+    expect(t.map((x) => [x.status, x.endedWith ?? null])).toEqual([["completed", "end_turn"]]);
+    expect(t[0]?.endedAt).toBe(Date.parse(at(50)));
+  });
+
+  test("続けて問いで終わった: completed（question）", async () => {
+    const t = await read([
+      ...resumed,
+      reply(50, "end_turn", [{ type: "text", text: "Which option should I take?" }]),
+      sys(50, "turn_duration", { durationMs: 40_000 }),
+    ]);
+    expect(t.map((x) => [x.status, x.endedWith ?? null])).toEqual([["completed", "question"]]);
+  });
+
+  test("続けた先でまたエラーになった: error のまま", async () => {
+    const t = await read([...resumed, apiError(50)]);
+    expect(t.map((x) => [x.status, x.endedWith ?? null])).toEqual([["error", "error"]]);
+  });
+
+  test("続けている途中（ツールの結果の後）: running", async () => {
+    const t = await read(resumed);
+    expect(t.map((x) => [x.status, x.endedWith ?? null])).toEqual([["running", null]]);
+  });
+
+  test("エラーで終わり、続かなかった（/login だけ）: error のまま", async () => {
+    const t = await read([prompt(10), apiError(11), localCommand(39), localCommand(39)]);
+    expect(t.map((x) => [x.status, x.endedWith ?? null])).toEqual([["error", "error"]]);
+  });
+
+  test("利用枠のエラー（rate_limit）の後に続けて終わったものも completed。続かなければ error のまま", async () => {
+    const done = await read([
+      prompt(10),
+      apiError(11, "rate_limit"),
+      toolUse(42),
+      toolResult(43),
+      reply(50, "end_turn", [{ type: "text", text: "Done." }]),
+    ]);
+    expect(done.map((x) => x.status)).toEqual(["completed"]);
+    rmSync(dir, { recursive: true, force: true });
+    const stopped = await read([prompt(10), apiError(11, "rate_limit")]);
+    expect(stopped.map((x) => x.status)).toEqual(["error"]);
+  });
+
+  test("エラーの後の合成の応答（<synthetic>）だけでは続いたとみなさない", async () => {
+    const t = await read([
+      prompt(10),
+      apiError(11),
+      {
+        ...reply(20, "stop_sequence", [{ type: "text", text: "(t)" }]),
+        message: {
+          id: "msg_s",
+          model: "<synthetic>",
+          stop_reason: "stop_sequence",
+          content: [{ type: "text", text: "(t)" }],
+        },
+      },
+    ]);
+    expect(t.map((x) => x.status)).toEqual(["error"]);
+  });
+
+  test("エラーで終わったターンの後の新しい指示: 前のターンは error のまま、新しいターンは別", async () => {
+    const t = await read([
+      prompt(10),
+      apiError(11),
+      prompt(30),
+      reply(35, "end_turn", [{ type: "text", text: "Done." }]),
+    ]);
+    expect(t.map((x) => x.status)).toEqual(["error", "completed"]);
+  });
+
+  test("途中まで読んで（エラーの直後）、続きを追記して読み直すと completed に直る", () => {
+    const d = write([prompt(10), apiError(11)]);
+    const path = join(d, "projects", "-fixture-repo-g", `${SID}.jsonl`);
+    const stream = { key: "x", kind: "jsonl" as const, path, priority: "recent" as const };
+    const ctx = fixtureCtx();
+    const turnOf = (ev: NormalizedEvent[]) =>
+      ev.find((e): e is TurnEvent => e.kind === "turn")?.status;
+    const first = readTranscript(CLAUDE_CODE, 9, stream, null, ctx);
+    expect(turnOf(first.events)).toBe("error");
+    writeFileSync(
+      path,
+      `${[toolUse(42), toolResult(43), reply(50, "end_turn", [{ type: "text", text: "Done." }])]
+        .map((x) => JSON.stringify(x))
+        .join("\n")}\n`,
+      { flag: "a" },
+    );
+    const next = readTranscript(CLAUDE_CODE, 9, stream, first.next, ctx);
+    expect(turnOf(next.events)).toBe("completed");
+  });
+});

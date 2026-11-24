@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `turnlane-ask` skill, the CLAUDE.md / AGENTS.md section and the `ask_user` tool description now ask for figures drawn at 480×320 with an SVG `viewBox` or fluid widths, with a few large shapes and no small text. Run `turnlane skill install` (with `--claude-md` / `--agents-md` for your files) to update; `turnlane skill status` shows the older text as `outdated`.
 - The MCP server now handles calls concurrently, so a waiting `ask_user` doesn't hold up other tools. It sends progress notifications while waiting and closes the question in Turnlane when the agent cancels the call.
 
+### Fixed
+
+- A Claude Code turn that hit an API error (such as an authentication error) and then carried on after `/login` to a normal end no longer stays "Error · Stopped" for an hour. A turn is now an error only if it ends on the error; if it errors again later it is still an error, and while it is still going it shows as running. Usage-limit waits are unchanged. Existing sessions are re-read after the update.
+- "Mark done" now clears an error: marking the card done, or completing or dismissing its "Resume" task, removes the error status and closes the "Resume" task. The card comes back when a new turn starts. A running session or one waiting for your permission is still shown.
+
 ## [0.8.2] - 2026-11-16
 
 ### Added

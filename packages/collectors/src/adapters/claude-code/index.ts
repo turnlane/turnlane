@@ -33,10 +33,12 @@ export const CLAUDE_CODE = toolId("claude_code");
  * 7: 問いの判定の対象を広げた（見出し＋列挙＋判断待ちの条件文。保存済みのターンの問いを直すため読み直す）。
  * 8: Agent SDK の上のアプリ（T3 Code など）の人の入力（origin が無く promptSource が sdk）をターンの始まりにする（D-360。
  * ノイズにしていたセッションを出すため読み直す）。
+ * 9: API エラーの後に同じターンが続いて終わったら、ターンをエラーにしない（`/login` の後に続けたターン。保存済みの
+ * エラーのターンを直すため読み直す）。
  * 上げるとデーモンが起動時に先頭から読み直し、
  * ターンの判定を書き直す
  */
-const PARSER_VERSION = 8;
+const PARSER_VERSION = 9;
 const LIVE_MS = 10 * 60_000;
 const RECENT_MS = 7 * 86_400_000;
 

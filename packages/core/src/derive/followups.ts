@@ -9,7 +9,7 @@
  *   いなかった（在席の外）ならすぐ。D-214 (3)）。(2) needs_input の AskUserQuestion（すぐ作る）。(3) AI カードの `y`（手動。daemon の UserOps が作る。D-066 (2)） | トリガのターン（(2) は `<turn>:ask`、(3) は `<turn>:manual`） | 返答済み / 解決済み（推定）/ 72時間で期限切れ。(2) は質問に答えたら（auto:answered）。(3) は your_turn を外れても閉じない |
  * | review_pr | PR が open（pr-link の初出） | PR ref | merged / closed / 自分のレビュー |
  * | reply（図つきの問い。ADR 0022） | MCP の ask_user が開いた問い（デーモンのメモリ）。すぐ作る。返答タスクの設定によらない | `ask_user:<問いの ID>:ask` | 問いが閉じたら（返した = auto:answered、AI 側で打ち切られた = auto:ask_cancelled、消えた = auto:ask_lost）。期限なし |
- * | resume_error | error（利用枠以外。エラーの状態が 1 時間で閉じた後も止まったままなら残す） | トリガのターン | 次のターンが成功 / 72時間で期限切れ（D-045） |
+ * | resume_error | error（利用枠以外。エラーの状態が 1 時間で閉じた後も止まったままなら残す。カードを手で完了にした（manual_done_at が有効）間は作らない） | トリガのターン | 次のターンが成功 / カードを手で完了にした（`manual`、その時刻）/ 72時間で期限切れ（D-045） |
  * | resume_error（`<turn>:limit`）| 上限待ち（利用枠）が明けた（until を過ぎた）。trigger_at = until | `<turn>:limit` | 人間入力 / そのセッションの次のターン・Stop など（あるべき集合から外れた）。期限なし（対応不要まで残る） |
  * | check_changes（既定オフ） | your_turn・編集あり・PR なし | トリガのターン | コミット / PR / 手動 |
  *
@@ -34,6 +34,7 @@ import {
   isProgramSession,
   limitRef,
   limitWaitOf,
+  manualDoneValid,
   type StatusResult,
   sessionStatus,
   sessionStopOf,
@@ -141,7 +142,8 @@ export function desiredFollowUps(
   if (on(settings, "resume_error") && lastTurn) {
     for (const s of f.sessions) {
       const stop = sessionStopOf(f, s);
-      if (stop?.kind === "error") {
+      // 手で完了にした（manual_done_at が有効）カードのエラーは片付いている（再開のタスクを出さない・開いていれば閉じる）
+      if (stop?.kind === "error" && !manualDoneValid(f)) {
         add("resume_error", lastTurn.id, lastTurn.endedAt ?? lastTurn.startedAt, lastTurn.id);
       } else if (stop?.kind === "limit" && now >= stop.until) {
         add("resume_error", limitRef(stop.turnId), stop.until, stop.turnId);
@@ -458,6 +460,11 @@ export function reconcileFollowUps(
           break;
         }
         // 上限待ちが明けた後の再開は、新しい入力で閉じる（その時刻）
+        // 手で完了にしたカード（manual_done_at が有効）のエラーの再開: 利用者の完了として、その時刻で閉じる
+        if (!isLimitResume(fu) && manualDoneValid(f) && f.manualDoneAt !== null) {
+          close("done", "manual", Math.max(fu.triggerAt, Math.min(now, f.manualDoneAt)));
+          break;
+        }
         const trigger = isLimitResume(fu)
           ? f.turns.find((t) => t.id === fu.triggerTurnId)
           : undefined;

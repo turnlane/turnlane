@@ -7,6 +7,8 @@
  * - task-notification 起点のターンは initiator='system'（人間入力ではない）
  * - ターンの gitBranch / cwd はターン内で最後のレコードの値
  * - system/turn_duration か assistant.stop_reason=="end_turn" で終了
+ * - API エラーの応答（isApiErrorMessage）で error。ただし同じターンの後に本物の応答が続けば外す（`/login` の後に
+ *   Claude Code が同じターンを続けた。終わり方は最後の応答で決まる: end_turn なら completed、続いている途中なら running）
  * - pr-link はセッション内で (prRepository, prNumber) が初めて出たレコードだけを artifact にする（既出の組は carry）
  * - AskUserQuestion の tool_use で pendingQuestion、対応する tool_result で解除
  * - 最終 assistant テキストが質問で終わるか・締めの決まり文句かはパース中にだけ判定し、真偽値だけを残す
@@ -451,7 +453,11 @@ export function readTranscript(
       if (model && model !== "<synthetic>") c.model = model;
       const stop = str(m.stop_reason);
       if (stop) t.lastStop = stop;
+      // API エラーの応答（isApiErrorMessage）でエラーにする。同じターンの後に本物の応答（API エラーでも合成の
+      // `<synthetic>` でもないもの）が続けば外す（`/login` などの後に Claude Code が同じターンを続けた。ターンの
+      // 終わり方は最後の応答で決まる。続いた先でまたエラーになれば、そのエラーでまたエラーにする）
       if (r.isApiErrorMessage === true) t.error = true;
+      else if (t.error && model !== "<synthetic>") t.error = false;
       const msgId = str(m.id);
       const usage = m.usage as Rec | undefined;
       if (usage && msgId && msgId !== t.lastMsgId) {

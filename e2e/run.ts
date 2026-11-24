@@ -17,6 +17,7 @@ import { bootSuite } from "./boot.e2e.ts";
 import { dayListSuite } from "./day-list.e2e.ts";
 import { demoSuite } from "./demo.e2e.ts";
 import { editingSuite } from "./editing.e2e.ts";
+import { errorDoneSuite } from "./error-done.e2e.ts";
 import { eventsSuite } from "./events.e2e.ts";
 import { expiredSuite } from "./expired.e2e.ts";
 import { buildExtWeb, extNoneSuite, extSuite } from "./ext.e2e.ts";
@@ -76,6 +77,7 @@ const SUITES: Suite[] = [
   aiSuite,
   paletteSuite,
   laterSuite,
+  errorDoneSuite,
   reportSuite,
   snoozePickSuite,
   calendarHideSuite,
