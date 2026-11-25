@@ -4,7 +4,7 @@
  * 拡張のモジュールは、`DaemonExtHost` を受け取って `DaemonExtension` を返す関数を default export する。実行時に import して
  * よいのは型だけ（`import type`）で、zod などの実体は host から受け取る（拡張のリポジトリの依存とデーモンの依存を分けるため）。
  *
- * 拡張点の名前は機能に寄せず一般的にする（launcher・presence・calendar・notify・review・ai・power）。
+ * 拡張点の名前は機能に寄せず一般的にする（launcher・presence・calendar・notify・review・ai・power・day）。
  * 本体は「拡張が使えるか」を判定しない。判定が要るなら拡張の中で行う
  */
 import type { Database } from "bun:sqlite";
@@ -15,12 +15,21 @@ import type {
   AiLaunchOptions,
   AiLaunchResult,
   AiLaunchTool,
+  AnswerInput,
+  AnswerResult,
   ClaudeLimits,
   CreateTaskInput,
+  DayDetail,
+  InstructCheck,
+  InstructInput,
+  InstructResult,
   Interval,
   QueueItem,
   TaskView,
   TimeBlockView,
+  TranscriptPage,
+  TranscriptQuery,
+  WaitResponse,
   WorkCheckView,
   WorkDiffView,
   WorktreeCleanupResult,
@@ -79,6 +88,14 @@ export interface LaunchDeferred {
   outcome: "locked";
   reason: "screen_locked" | "not_opened";
 }
+
+/**
+ * 拡張の部品の呼び出しの結果（ADR 0024）。失敗は対応する HTTP の API の状態コードと `{ error }` の言葉と同じ
+ * （404 not_found、409 の理由、400 invalid_input、取り込みが動いていなければ 409 `ingestion is not running`）
+ */
+export type ExtResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; status: 400 | 404 | 409; error: string };
 
 /** 時刻付きの予定の事実（題名・場所・参加者は渡さない） */
 export interface ExtCalendarEvent {
@@ -241,8 +258,36 @@ export interface ExtDeps {
       o?: { maxFiles?: number; maxBytes?: number },
     ): Promise<WorkDiffView | null>;
   };
-  /** 利用者の claude / codex の CLI を1回だけ動かす（日報の要約と同じ起動の仕方。ツールなし・セッションを保存しない） */
+  /**
+   * AI の作業（ADR 0024 の部品は transcript・instructCheck・instruct・wait・answer）。本体はこれらを自分から呼ばない。
+   * 読んだ文・送った文は本体の DB・ログ・SSE・MCP・エクスポートに入らない（拡張が渡された文をどう扱うかは拡張の責任）
+   */
   ai: {
+    /**
+     * セッションの記録を範囲で読む。AI 項目の最後のセッションの記録（Claude Code）から、人の指示と AI の文の項目を古い順に
+     * 返す（各項目に位置・役割・文・時刻・使ったツールの名前。thinking・ツールの引数と結果は出さない）。before も after も
+     * 無ければ末尾から limit 件（1〜50。既定 20）。文は伏せ字の後に 8,000 字で切る。呼ぶたびに記録を読み、何も保存しない。
+     * 設定「行に中身を出す」がオフなら off（読まない）。Codex・報告は unsupported。AI 項目が無ければ 404 not_found
+     */
+    transcript(workItemId: string, q?: TranscriptQuery): ExtResult<TranscriptPage>;
+    /**
+     * 次の指示を送れるか（`GET /api/work-items/:id/last-reply` の `instruct` と同じ判定。端末を探すのは、設定・プロセス・
+     * 待ち・ターンの終わりの確かめが通った後だけ）。AI 項目が無ければ 404 not_found
+     */
+    instructCheck(workItemId: string): Promise<ExtResult<InstructCheck>>;
+    /**
+     * 次の指示を送る（`POST /api/work-items/:id/instruct` と同じ検証・確かめ・結果。送れなければ 409 と理由の言葉、入力が
+     * 合わなければ 400 invalid_input）。文は保存しない
+     */
+    instruct(workItemId: string, input: InstructInput): Promise<ExtResult<InstructResult>>;
+    /** 待ちの中身と届け先（`GET /api/work-items/:id/wait` と同じ。問いの全文は呼んだ瞬間に読む） */
+    wait(workItemId: string): Promise<ExtResult<WaitResponse>>;
+    /**
+     * 待ちに答える（`POST /api/work-items/:id/answer` と同じ 3 つの形 `{ text }`・`{ allow: true }`・`{ choices }`、同じ検証・
+     * 確かめ・結果。待ちが閉じていれば 409 wait_closed で送らない）。答えは保存しない
+     */
+    answer(workItemId: string, input: AnswerInput): Promise<ExtResult<AnswerResult>>;
+    /** 利用者の claude / codex の CLI を1回だけ動かす（日報の要約と同じ起動の仕方。ツールなし・セッションを保存しない） */
     runOneShot(o: {
       tool: "claude_code" | "codex";
       input: string;
@@ -267,6 +312,16 @@ export interface ExtDeps {
      * 変化の購読は無い（必要なときに呼ぶ）
      */
     state(): Promise<PowerState>;
+  };
+  /** 1 日のビュー（ADR 0024） */
+  day: {
+    /** 今日の論理日（設定のタイムゾーンと日付の区切り。`/api/inbox` の today と同じ） */
+    today(): string;
+    /**
+     * その日のデイビュー（`GET /api/day/:date` の day と同じ: 予定・タスク・時間ブロック・実績・AI の作業の帯・集計・
+     * 空き枠）。予定の題名を含む。日付の形（YYYY-MM-DD）でなければ null
+     */
+    get(date: string): DayDetail | null;
   };
   /** 利用枠 */
   limits: {

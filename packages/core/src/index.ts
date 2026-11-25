@@ -350,6 +350,13 @@ export {
 } from "./settings.ts";
 export { ensureToken, readToken, tokenEquals } from "./token.ts";
 export {
+  TRANSCRIPT_ENTRY_MAX,
+  TRANSCRIPT_LIMIT_DEFAULT,
+  TRANSCRIPT_LIMIT_MAX,
+  transcriptLimit,
+  transcriptTextOf,
+} from "./transcript.ts";
+export {
   compareVersions,
   isLoopbackFeed,
   isUpdateFeedOverridden,

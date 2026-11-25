@@ -329,6 +329,46 @@ describe("テスト用の拡張", () => {
     expect((await call(daemon, "DELETE", `/ext/test/tasks/${id}`)).status).toBe(200);
   });
 
+  test("1 日のビュー（day.today・day.get）は /api/inbox の today と GET /api/day/:date の day と同じ。記録・指示・答えの口（ADR 0024）がつながる", async () => {
+    const paths = resolvePaths({ HOME: home }, home);
+    const clock = new FakeClock(Date.UTC(2026, 9, 13, 3, 0));
+    daemon = await startDaemon({
+      paths,
+      logger: nullLogger,
+      port: 0,
+      ingest: false,
+      clock,
+      extensions: [fixture],
+    });
+    const today = ((await (await call(daemon, "GET", "/inbox")).json()) as { today: string }).today;
+    await call(daemon, "POST", "/ext/test/tasks", {
+      title: "Ext day",
+      date: today,
+      estimateMin: 30,
+    });
+    const ext = await (await call(daemon, "GET", "/ext/test/day/today")).json();
+    const api = ((await (await call(daemon, "GET", `/day/${today}`)).json()) as { day: unknown })
+      .day;
+    expect(ext).toEqual(api);
+    expect((ext as { date: string; tasks: { title: string }[] }).date).toBe(today);
+    expect(JSON.stringify((ext as { tasks: unknown[] }).tasks)).toContain("Ext day");
+    expect((await call(daemon, "GET", "/ext/test/day/2026-13-40")).status).toBe(400);
+    // 取り込みが動いていなければ、記録は項目が無く 404、指示・答えは HTTP と同じ 409
+    const t = await call(daemon, "GET", "/ext/test/transcript/none");
+    expect(t.status).toBe(404);
+    expect(await t.json()).toEqual({ error: "not_found" });
+    for (const [m, p, b] of [
+      ["GET", "/ext/test/instruct/none", undefined],
+      ["POST", "/ext/test/instruct/none", { text: "x" }],
+      ["GET", "/ext/test/wait/none", undefined],
+      ["POST", "/ext/test/answer/none", { text: "x" }],
+    ] as const) {
+      const r = await call(daemon, m, p, b);
+      expect(r.status).toBe(409);
+      expect(await r.json()).toEqual({ error: "ingestion is not running" });
+    }
+  });
+
   test("版の合わない拡張・接頭辞の違う設定のキーは組み込まない", async () => {
     const wrongVersion: DaemonExtensionFactory = (host) => ({
       ...fixture(host),

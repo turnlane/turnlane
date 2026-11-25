@@ -20,9 +20,20 @@
  * - POST /api/ext/test/tasks/:id/complete・POST /api/ext/test/tasks/:id/reopen {followUps?}: tasks.complete・tasks.reopen
  * - POST /api/ext/test/oneshot {tool, account?, schema?}: AI の1回の実行（ai.runOneShot。アカウントと応答の形）
  * - GET /api/ext/test/diff/:launchId・POST /api/ext/test/discard/:launchId: review.diff・launcher.discard
+ * - GET /api/ext/test/transcript/:workItemId?before&after&limit: 記録を範囲で読む（ai.transcript。ADR 0024）
+ * - GET・POST /api/ext/test/instruct/:workItemId: 次の指示の判定と送信（ai.instructCheck・ai.instruct）
+ * - GET /api/ext/test/wait/:workItemId・POST /api/ext/test/answer/:workItemId: 待ちの中身と答え（ai.wait・ai.answer）
+ * - GET /api/ext/test/day/:date（today は今日の論理日）: 1 日のビュー（day.today・day.get）
+ *   どれも結果をそのまま返す（失敗は結果の状態コードと { error }）
  * - start: 起動したことを記録し、stop で外す。通知の保留を1つ足す（題名に `[hold]` を含むカードを止める）。
  */
-import type { DaemonExtension, DaemonExtHost } from "../../src/ext/types.ts";
+import type { DaemonExtension, DaemonExtHost, ExtResult } from "../../src/ext/types.ts";
+
+/** 部品の結果を HTTP の応答にする（失敗は状態コードと { error }） */
+const reply = <T>(
+  c: { json: (b: unknown, s?: 200 | 400 | 404 | 409) => Response },
+  r: ExtResult<T>,
+) => (r.ok ? c.json(r.value) : c.json({ error: r.error }, r.status));
 
 export const testState: {
   started: number;
@@ -173,6 +184,34 @@ export default function create(host: DaemonExtHost): DaemonExtension {
         } catch (e) {
           return c.json({ error: (e as Error).message }, 409);
         }
+      });
+      app.get("/transcript/:id", (c) => {
+        const n = c.req.query("limit");
+        const before = c.req.query("before");
+        const after = c.req.query("after");
+        return reply(
+          c,
+          deps.ai.transcript(c.req.param("id"), {
+            ...(before !== undefined ? { before } : {}),
+            ...(after !== undefined ? { after } : {}),
+            ...(n !== undefined ? { limit: Number(n) } : {}),
+          }),
+        );
+      });
+      app.get("/instruct/:id", async (c) =>
+        reply(c, await deps.ai.instructCheck(c.req.param("id"))),
+      );
+      app.post("/instruct/:id", async (c) =>
+        reply(c, await deps.ai.instruct(c.req.param("id"), await c.req.json())),
+      );
+      app.get("/wait/:id", async (c) => reply(c, await deps.ai.wait(c.req.param("id"))));
+      app.post("/answer/:id", async (c) =>
+        reply(c, await deps.ai.answer(c.req.param("id"), await c.req.json())),
+      );
+      app.get("/day/:date", (c) => {
+        const date = c.req.param("date") === "today" ? deps.day.today() : c.req.param("date");
+        const d = deps.day.get(date);
+        return d ? c.json(d) : c.json({ error: "invalid_date" }, 400);
       });
       app.post("/awake", (c) => {
         const release = deps.power.keepAwake("test");

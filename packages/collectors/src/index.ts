@@ -75,6 +75,16 @@ export {
 } from "./report.ts";
 export { cleanSubjectLine, cleanTitle, stripPastedBlocks, TITLE_ACKS, TITLE_MAX } from "./title.ts";
 export {
+  claudeTranscriptRange,
+  RANGE_LINE_MAX,
+  RANGE_SCAN_MAX,
+  RANGE_TOOLS_MAX,
+  type RangeQuery,
+  type RangeReadFail,
+  type RangeResult,
+  type RawTranscriptEntry,
+} from "./transcript-range.ts";
+export {
   ADAPTER_API_VERSION,
   type AdapterCapabilities,
   type AdapterTiming,

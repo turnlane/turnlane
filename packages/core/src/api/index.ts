@@ -20,4 +20,5 @@ export * from "./queue.ts";
 export * from "./report.ts";
 export * from "./search.ts";
 export * from "./tasks.ts";
+export * from "./transcript.ts";
 export * from "./work-items.ts";

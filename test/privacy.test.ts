@@ -29,6 +29,7 @@ import { extract, toLine } from "../apps/cli/src/hook/run.ts";
 import { FakeGit } from "../apps/daemon/src/ingest/git.ts";
 import { FileLogger } from "../apps/daemon/src/log.ts";
 import { type RunningDaemon, startDaemon } from "../apps/daemon/src/main.ts";
+import fixture from "../apps/daemon/test/ext-fixture/daemon.ts";
 import { claudeTranscript } from "../apps/daemon/test/helpers/transcript.ts";
 import { SENTINEL_PREFIX, sentinelizeTree } from "../packages/collectors/src/testing/index.ts";
 import { exportJsonl, openDatabase, putSetting, resolvePaths } from "../packages/core/src/index.ts";
@@ -186,6 +187,8 @@ async function sentinelRun(store: boolean) {
       port: 0,
       ingest: { git, noWatch: true },
       summary: { detect: { shell: null, knownDirs: [fakeBin] } },
+      // テスト用の拡張: 記録を範囲で読む・指示・答えの部品（ADR 0024）を拡張のルートから呼ぶ
+      extensions: [fixture],
     });
     putSetting(daemon.mutateCtx, "turn.store_detail", store);
     const ai = daemon.ai;
@@ -267,6 +270,37 @@ async function sentinelRun(store: boolean) {
       expect(r.status).toBe(409);
       expect(await r.text()).not.toContain(SENTINEL_PREFIX);
     }
+    // 拡張の部品で記録を範囲で読む（ADR 0024）: 読んだ文を拡張のルートの応答に出す（呼んだ瞬間に読むだけ。後の検査で
+    // DB・ログ・SSE・MCP・エクスポートに出ない）。前へたどる位置も使う。次の指示は番兵を入れても 409 で送らない
+    let ranged = "";
+    for (const id of ids) {
+      const r = await fetch(`${daemon.url}/api/ext/test/transcript/${id}?limit=50`, {
+        headers: auth,
+      });
+      const body = await r.text();
+      ranged += body;
+      const page = JSON.parse(body) as { entries?: { cursor: string }[]; hasBefore?: boolean };
+      const first = page.entries?.[0]?.cursor;
+      if (page.hasBefore && first)
+        ranged += await (
+          await fetch(
+            `${daemon.url}/api/ext/test/transcript/${id}?before=${encodeURIComponent(first)}`,
+            { headers: auth },
+          )
+        ).text();
+      const sent = await fetch(`${daemon.url}/api/ext/test/instruct/${id}`, {
+        method: "POST",
+        headers: { ...auth, "content-type": "application/json" },
+        body: JSON.stringify({ text: `${SENTINEL_PREFIX}ext instruct` }),
+      });
+      expect(sent.status).toBe(409);
+      expect(await sent.text()).not.toContain(SENTINEL_PREFIX);
+    }
+    expect(ranged).toContain('"state":"ok"');
+    expect(ranged).toContain('"role":"user"');
+    expect(ranged).toContain('"role":"assistant"');
+    expect(ranged).toContain('"masked":true');
+    expect(ranged).toContain(mark);
     // hook で答える（ADR 0023）: hook の代わりに待ちを開き（余計なキーにツールの入力の番兵を付けても受け取って捨てる）、
     // 自由な文の答えに番兵を入れて hook に返す。後の検査で、答え・入力が DB・ログ・SSE・spool に残らないことを見る
     {

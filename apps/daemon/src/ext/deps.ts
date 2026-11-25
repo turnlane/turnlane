@@ -8,14 +8,16 @@ import {
   type Clock,
   type ExtraConfigSchemas,
   getSetting,
+  isLocalDate,
   isWorkday,
   type MutateCtx,
   putSetting,
   readSettings,
+  toLocalDate,
   validateConfig,
   type WorkdayRule,
 } from "@turnlane/core";
-import type { Interval, QueueItem } from "@turnlane/core/api";
+import type { DayDetail, QueueItem } from "@turnlane/core/api";
 import type { AiSystem } from "../ai.ts";
 import { OpError } from "../derive/ops.ts";
 import type { SseHub } from "../http/sse.ts";
@@ -30,6 +32,7 @@ import type { SummaryService } from "../summary/service.ts";
 import { extCalendarEvents } from "./calendar.ts";
 import { extDataDir } from "./host.ts";
 import type { KeepAwake, PowerState } from "./power.ts";
+import { extSessionAccess } from "./sessions.ts";
 import type { ExtDeps } from "./types.ts";
 
 export interface ExtParts {
@@ -43,7 +46,8 @@ export interface ExtParts {
   extConfig: ExtraConfigSchemas;
   hub: SseHub;
   tasks: TaskService;
-  day: (date: string) => { freeSlots: Interval[] };
+  /** デイビュー（GET /api/day/:date の day） */
+  day: (date: string) => DayDetail;
   /** 稼働曜日と祝日（カレンダーが無ければ設定の稼働曜日だけ） */
   workdays: () => WorkdayRule;
   ai: AiSystem | null;
@@ -197,6 +201,12 @@ export function createExtDeps(p: ExtParts, id: string): ExtDeps {
       diff: (launchId, o) => launch().diff(launchId, o),
     },
     ai: {
+      ...extSessionAccess({
+        sqlite: p.sqlite,
+        db: p.mutate.db,
+        now: () => p.clock.now(),
+        ai: p.ai,
+      }),
       async runOneShot(o) {
         if (!p.summary) return { ok: false, failure: { kind: "not_found" } };
         const d = await p.summary.detect(o.tool);
@@ -224,6 +234,13 @@ export function createExtDeps(p: ExtParts, id: string): ExtDeps {
     power: {
       keepAwake: (reason) => p.power.keepAwake(`${id}:${reason}`),
       state: () => p.powerState(),
+    },
+    day: {
+      today: () => {
+        const s = readSettings(p.mutate.db);
+        return toLocalDate(p.clock.now(), s.tz, s.dayBoundary);
+      },
+      get: (date) => (isLocalDate(date) ? p.day(date) : null),
     },
     limits: {
       claude: (account) => p.limits.get(account ?? `${p.home.replace(/\/+$/, "")}/.claude`),

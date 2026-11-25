@@ -4,7 +4,7 @@
  */
 
 import { zValidator } from "@hono/zod-validator";
-import { ANSWER_MAX, isLocalDate, OPEN_ACTIONS } from "@turnlane/core";
+import { isLocalDate, OPEN_ACTIONS } from "@turnlane/core";
 import type {
   AiLiveResponse,
   AwayResponse,
@@ -23,6 +23,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { HookWaits } from "../answer/hook-waits.ts";
 import type { Answerer } from "../answer/index.ts";
+import { answerInput, instructInput } from "../answer/input.ts";
 import type { AskService } from "../ask/index.ts";
 import { OpError, type UserOps } from "../derive/ops.ts";
 import type { AiDaysView, QueueItem, queueExtras } from "../derive/views.ts";
@@ -198,27 +199,6 @@ const ref = (v: { followUpId?: string | undefined; workItemId?: string | undefin
   ...(v.followUpId !== undefined ? { followUpId: v.followUpId } : {}),
   ...(v.workItemId !== undefined ? { workItemId: v.workItemId } : {}),
 });
-/** 答え: 文か、許可待ちの「許可する」（m2-api 31章）。どちらか 1 つ */
-const answerInput = z.union([
-  z.object({ text: z.string().min(1).max(ANSWER_MAX) }).strict(),
-  z.object({ allow: z.literal(true) }).strict(),
-  // AskUserQuestion の問いごとの答え（届け先が hook のときだけ。ADR 0023）。中身の検証は core の parseAskChoices
-  z
-    .object({
-      choices: z
-        .array(
-          z.union([
-            z.object({ options: z.array(z.number().int().min(0).max(63)).min(1).max(64) }).strict(),
-            z.object({ text: z.string().min(1).max(ANSWER_MAX) }).strict(),
-          ]),
-        )
-        .min(1)
-        .max(16),
-    })
-    .strict(),
-]);
-/** 次の指示: 文だけ（m2-api 35章） */
-const instructInput = z.object({ text: z.string().min(1).max(ANSWER_MAX) }).strict();
 const bulkInput = z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(500) });
 
 /** POST /api/asks/:id/answer（案の名前とメモ。中身の検証は core の parseAskAnswer） */

@@ -1,6 +1,6 @@
 # ADR 0015: 本体に拡張点を持たせ、公式の配布物には別ライセンスの追加（拡張）を組み込めるようにする
 
-- ステータス: Accepted
+- ステータス: Accepted（Amended by [ADR 0024](./0024-extension-reads-session-record-and-sends-through-answer.md): 記録を範囲で読む・次の指示と答え・1 日のビューの部品）
 - 日付: 2026-10-08
 - 関係: Amends [ADR 0008](./0008-mit-no-server-open-source.md)（決定 2 のうち「ライセンスキーの確認」の行と、決定 5 の「拡張はプラグインではなくリポジトリへの PR で受ける」）。PO 決定 D-108・D-110 (6)(7)。リポジトリの CLAUDE.md の原則 11、[design-system.md](../design/design-system.md) の「価格・アップグレードの UI を出さない」の規則も、この ADR に合わせて言い直す
 
@@ -38,3 +38,7 @@
 ## 追記（2026-10-14。D-192）
 
 儀式の画面の廃止に合わせ、拡張点 `morningSteps`・`shutdownSteps`・`useStepFoot`・キー `nextStep`・デーモンの `morning.claim` を消し、`todayNotices`（今日の列の先頭行の知らせ）と `ExtTaskOrigin.primary`（出どころのタスクの主ボタン）を足した。互換を壊す変更なので `EXT_API_VERSION` を 1 → 2 にした（ADR 0017）。口の一覧は m2-api 28 章。
+
+## 追記（2026-11-25。ADR 0024）
+
+決定 1 のデーモンの部品に、AI の作業の記録を範囲で読む（`ai.transcript`。呼ばれるたびに読み、保存しない）、次の指示と答え（`ai.instructCheck`・`ai.instruct`・`ai.wait`・`ai.answer`。HTTP の API と同じ関数と確かめを通す）、1 日のビュー（`day.today`・`day.get`）を足した。本体はこれらを自分から呼ばず、どこにも接続しない（決定 3 のまま）。足しただけなので `EXT_API_VERSION` は 2 のまま（ADR 0017）。口の一覧は m2-api 28 章。

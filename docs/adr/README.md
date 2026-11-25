@@ -18,7 +18,7 @@ English summaries: [README.en.md](README.en.md).
 | [0012](./0012-events-in-calendar-tasks-stay-local.md) | タスクと予定を分ける。予定は dayline から Calendar.app へ書き、タスクの時間ブロックはカレンダーへ書かない | Accepted（Amends 0003。D-093。Amended by 0016: 予定の目印の URL） |
 | [0013](./0013-presence-from-input-idle-only.md) | 在席は「最後の入力からの経過」だけで記録し、放置は在席の間だけ数える | Accepted（D-105・D-106・D-110。勤務時間を置き換える。2026-10-09 追記: 在席は入力のあった区間で保存する。D-139） |
 | [0014](./0014-ai-launch-via-launch-id.md) | タスクから AI に頼むときは、端末に起動 ID だけを渡し、worktree は dayline が作ったものだけを片付ける | Accepted（D-107・D-109・D-110） |
-| [0015](./0015-extension-points-and-separately-licensed-additions.md) | 本体に拡張点を持たせ、公式の配布物には別ライセンスの追加（拡張）を組み込めるようにする | Accepted（Amends 0008。D-108・D-110。Amended by 0017: 版の上げ方） |
+| [0015](./0015-extension-points-and-separately-licensed-additions.md) | 本体に拡張点を持たせ、公式の配布物には別ライセンスの追加（拡張）を組み込めるようにする | Accepted（Amends 0008。D-108・D-110。Amended by 0017: 版の上げ方。Amended by 0024: 記録を範囲で読む・次の指示と答えの部品） |
 | [0016](./0016-rename-to-turnlane.md) | 名前を Turnlane に変え、旧名（dayline）の導入を self-install で移す | Accepted（Amends 0011, 0012。D-089・D-091・D-124・D-127。移行のコードは公開前に外した: D-203） |
 | [0017](./0017-extension-api-version-rule.md) | 拡張点の版（EXT_API_VERSION）は、足すときは上げず、変える・消すときに上げる | Accepted（Amends 0015） |
 | [0018](./0018-bounded-local-storage-of-wait-details.md) | 会話の文は Mac の外に出さない。手元には限定した待ちの中身（指示の 1 行目・問い・許可のコマンド・エラーの種類）だけを保存する | Accepted（Amends 0005。D-218） |
@@ -27,5 +27,6 @@ English summaries: [README.en.md](README.en.md).
 | [0021](./0021-report-from-own-scripts-and-agents.md) | 自分のスクリプト・エージェントの報告を、もう 1 つの取り込み元（spool と report アダプタ）として扱う。口は CLI・MCP・HTTP の 3 つで型は 1 つ | Accepted（Amended by 0022: ask_user に限り答えを AI に戻す） |
 | [0022](./0022-ask-user-with-figures.md) | 図つきの問い（MCP の ask_user）: 答えをツールの結果で AI に戻す。問い・図・答えはデーモンのメモリにだけ持ち、図は sandbox と CSP の枠で描く | Accepted（Amends 0021） |
 | [0023](./0023-answer-through-the-permission-hook.md) | hook で答える: Claude Code の許可と選択肢の問いは PermissionRequest の hook で返す（端末に打てない Agent SDK のアプリにも届く。待ちと答えはデーモンのメモリだけ） | Accepted（D-364。Amends 0019） |
+| [0024](./0024-extension-reads-session-record-and-sends-through-answer.md) | 拡張はセッションの記録を範囲で読める（呼ばれるたびに読み、保存しない）。次の指示と答えは本体と同じ確かめを通し、本体は自分から送らない | Accepted（Amends 0015。版は上げない: 0017） |
 
 形式: Context / Decision / Consequences。決定を変えるときは既存の ADR を書き換えず、新しい ADR を追加して旧 ADR のステータスを `Superseded by NNNN` にする。決定の一部だけを補正する場合は、新しい ADR に `Amends NNNN`、旧 ADR に `Amended by NNNN` と書いて相互にリンクし、旧 ADR の残りの決定は有効のままとする。
