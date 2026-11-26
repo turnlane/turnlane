@@ -1186,7 +1186,7 @@ interface SearchEvent {
 | ルート | `/api/ext/<id>/*`。認証・no-store・操作の記録は本体の `/api` と同じ。型付きクライアント（`AppType`）には入らない |
 | 版 | `EXT_API_VERSION` は 2（2026-10-14。D-192 で `morningSteps` / `shutdownSteps` / `useStepFoot` / `nextStep` / `morning.claim` を消し、`todayNotices` と `ExtTaskOrigin.primary` を足した互換を壊す変更。ADR 0017） |
 | start / stop | デーモンの起動の最後と停止の最初 |
-| 部品（ExtDeps） | DB（拡張のテーブルだけ書く）・時計・設定・SSE・タスク（add_task と同じ。変える・消す・完了の取り消し・時間ブロック）・自分の番の一覧・起動（ADR 0014。`trigger` を指定できる。捨てる）・在席・カレンダー（busy・空き枠・予定の事実）・通知の保留・確認支援（差分の中身）・AI の1回の実行（日報の要約と同じ起動。応答の形・アカウント）・スリープさせない（`caffeinate -i -w <pid>`。ディスプレイは止めない）・電源とふたの状態・Claude の利用枠・AI の作業の記録を範囲で読む・次の指示と答え・1 日のビュー（ADR 0024） |
+| 部品（ExtDeps） | DB（拡張のテーブルだけ書く）・時計・設定・SSE・タスク（add_task と同じ。変える・消す・完了の取り消し・時間ブロック）・自分の番の一覧・起動（ADR 0014。`trigger` を指定できる。捨てる）・在席・カレンダー（busy・空き枠・予定の事実）・通知の保留・確認支援（差分の中身）・AI の1回の実行（日報の要約と同じ起動。応答の形・アカウント）・スリープさせない（`caffeinate -i -w <pid>`。ディスプレイは止めない）・電源とふたの状態・Claude の利用枠・AI の作業の記録を範囲で読む・次の指示と答え・1 日のビュー（ADR 0024）・図つきの問いを読む・答える（ADR 0025） |
 | 予定の事実 `calendar.events(from, to)` | busy な時刻付きの予定（終日・取り消し・自分の時間ブロックを除く）を開始の順に `{ id, start, end, meeting }`。`meeting` は集中モードの対象（参加者か会議リンク。`isFocusTarget` の meetings）と同じ。題名・場所・参加者は渡さない |
 | フォルダの信頼 `launcher.folderTrust({ repo, tool?, claudeAccount?, taskId? })` | `trusted` / `untrusted` / `unknown`。そのアカウントの Claude Code の設定のファイル（設定ディレクトリの `.config.json` があればそれ、無ければ `$CLAUDE_CONFIG_DIR/.claude.json`、既定のアカウントは `~/.claude.json`）の `projects[<パス>].hasTrustDialogAccepted` だけを読む（ほかの値は読まない・持たない）。見るパスは Claude Code と同じ: git のリポジトリなら元のリポジトリのルート（worktree は元のリポジトリの信頼を引き継ぐ）と、フォルダからリポジトリのルートまでの親（リポジトリの外の親の信頼は効かない）。git でなければ `/` までの親。`claudeAccount` を省くと起動と同じ既定。Codex・読めないときは `unknown` |
 | 信頼のために開く `launcher.openForTrust({ repo, claudeAccount? })` | いつもの端末でそのフォルダの `claude` を開く（前面に出す。アカウントは起動と同じく `CLAUDE_CONFIG_DIR` を付ける・消す）。信頼は人が端末で選ぶ。本体は設定のファイルに書かない。開けなければコマンドをコピーする。`{ outcome: "opened" \| "opened_copied" \| "copied", app, command }` |
@@ -1203,6 +1203,7 @@ interface SearchEvent {
 | 記録を範囲で読む `ai.transcript(workItemId, { before?, after?, limit? })`（2026-11-25。ADR 0024） | `ExtResult<TranscriptPage>`（AI 項目が無ければ `{ ok: false, status: 404, error: "not_found" }`）。`TranscriptPage` は `{ workItemId, state, sessionId?, entries?, hasBefore?, hasAfter?, readAt }`、`state` は `ok` / `none`（セッションが無い）/ `gone` / `unreadable` / `off`（`turn.show_detail` がオフ。読まない）/ `unsupported`（Codex・報告）/ `bad_cursor`。`entries` は古い順に `{ cursor, role: "user" \| "assistant", text, truncated, masked, at, tools, toolCount }`。読むセッションは 34 章の最後の返答と同じ（`sessionOf`）、カーソルは同じ AI 項目のセッションならそれを読む。人の指示はパーサのターンの始まりと同じ規則（`origin.kind` human・SDK の上のアプリの入力。task-notification・`isCompactSummary`・メタ・中断の印・ツールの結果は除く）。AI の項目は text ブロック（thinking を除く）と tool_use の名前（引数・結果は出さない。40 個まで）で、文の後のツールは同じ項目、ツールの後の文は新しい項目。`limit` は 1〜50（既定 20）、`before` も `after` も無ければ末尾から。文は伏せ字の後に 8,000 字で切る。呼ぶたびに記録を読み、何も保存しない（DB・ログ・SSE・MCP・エクスポートに出さない）。実装は `apps/daemon/src/glance/transcript.ts`、区切りは collectors の `claudeTranscriptRange`、伏せ字と上限は core の `transcriptTextOf` |
 | 次の指示 `ai.instructCheck(workItemId)`・`ai.instruct(workItemId, { text })`（2026-11-25。ADR 0024） | 35 章と同じ判定・送信（`Answerer.instructCheck`・`instruct`、入力は HTTP と同じ zod の形）。`instructCheck` は `ExtResult<InstructCheck>`（last-reply の `instruct` と同じ）、`instruct` は `ExtResult<InstructResult>`。送れなければ `{ ok: false, status: 409, error: <理由> }`、入力が合わなければ 400 `invalid_input`、項目が無ければ 404、取り込みが動いていなければ 409 `ingestion is not running`（どれも HTTP と同じ） |
 | 答える `ai.wait(workItemId)`・`ai.answer(workItemId, input)`（2026-11-25。ADR 0024） | 31・42 章と同じ（`Answerer.wait`・`answer`）。`wait` は `ExtResult<WaitResponse>`、`answer` は `{ text }`・`{ allow: true }`・`{ choices }` を受けて `ExtResult<AnswerResult>`（待ちが閉じていれば 409 `wait_closed` で送らない。ほかの言葉も HTTP と同じ） |
+| 図つきの問い `ai.asks`（2026-11-26。ADR 0025） | 41 章の画面の口と同じ `AskService` の関数・検証・閉じ方。中身はデーモンのメモリにだけあり、呼んだ瞬間に写して返す（本体も拡張も保存しない。本体の SSE には何も足さない）。取り込みが動いていなければ `list` は `[]`、ほかは 409 `ingestion is not running`。`list({ workItemId? })` → `ExtAskBrief[]`（開いている問いと、返したが AI がまだ受け取っていない問いを新しい順に `{ id, workItemId, state: "open" \| "answered", createdAt, answeredAt }`）。`get(askId)` → `ExtResult<ExtAskView>`（`AskView` と同じで、図は中身の代わりに `{ bytes }` か `{ error: "too_large" \| "unreadable" }`。question・context・options・explain は open の間だけ。知らなければ 404 `ask_not_found`）。`figure(askId, n \| "explain")` → `ExtResult<{ html } \| { error }>`（`sanitizeFigure` を通した中身。404 `ask_not_found`・`no_figure`、409 `ask_closed`。描くときは sandbox と `FIGURE_CSP` の枠、`ASK_FIGURE_VARS`）。`answer(askId, { choice?, note? })` → `ExtResult<{ state: "answered", answeredAt }>`（400 `invalid_input`・404 `ask_not_found`・409 `ask_closed`）。`dismiss(askId)` → `ExtResult<{ state: "dismissed" }>`（返答タスクも対応不要。404・409 は同じ）。`subscribe(l)` → 外す関数。`l({ id, workItemId, state, live })` を開いた・カードが決まった・返した・AI が受け取った・閉じたときに呼ぶ（`live` は `list` にまだ出るか）。待ち（`ai.wait`）は `askUser` で問いを示す（31.1） |
 | 1 日のビュー `day.today()`・`day.get(date)`（2026-11-25。ADR 0024） | `today()` は今日の論理日（`/api/inbox` の `today`）。`get(date)` は `GET /api/day/:date` の `day`（`DayDetail`。予定（題名を含む）・タスク・時間ブロック・実績・AI の作業の帯・集計・空き枠）。日付の形でなければ null |
 | ~~朝の計画の「夜のあいだ」から外す `morning.claim(fn)`~~ | 廃止（D-192。朝の計画ごと無くなった） |
 | 確認のダイアログ `ConfirmDialog`（`@turnlane/ext-host`。`destructive`・`note` は 2026-10-14） | `{ title, body, note?, confirm, cancel, destructive?, onConfirm, onCancel }`。⏎ で確定、Esc でやめる。`destructive`（取り消せない操作）は幅 480px、確定のボタンを赤い字（面は塗らない）にし、やめるのボタンに Esc を付ける。`note` は本文の下のもう1段落 |
@@ -1290,12 +1291,14 @@ interface WaitResponse {
     multiline: boolean;                        // 改行をそのまま送れる（tmux の Claude Code だけ）
     reason?: "not_live" | "unsupported" | "not_found" | "off";
   };
+  askUser?: string;                            // カードに開いている図つきの問いの ID（41 章。ADR 0025）。あるとき kind は none
   readAt: EpochMs;
 }
 ```
 
 - 問いの全文は表示の瞬間に記録から読む。保存しない（ADR 0005 の追記 2・ADR 0019）。Codex は返答待ちの問いだけを rollout の最後の発言から読む（34章と同じ `codexLastReply`。`apps/daemon/src/glance/codex.ts`）。glance の `question`（行・詳細）も同じ。Codex の許可待ち・エラーは読まない（`unavailable: "unsupported"`。答えは送れる）。rollout が無ければ `missing`。Codex の問いは `wait_detail` に保存しない
 - 届け先は「開く」と同じ居場所（desktop-shell.md 4.4）から決める。動いていないセッションは `not_live`
+- 図つきの問い（41 章）が開いているカードは、端末で答える待ちを出さない（ADR 0022 の Decision 6）ので `kind: "none"`。そのとき `askUser` に問いの ID（一番新しいもの。中身は付けない）が付き、答えは 41 章の口（拡張は `ai.asks`）で返す。画面はこの欄を使わない（2026-11-26。ADR 0025）
 
 ### 31.2 `POST /api/work-items/:id/answer`
 
@@ -1514,6 +1517,7 @@ AskCreateInput {
 - **`POST /api/asks/:id/dismiss`** → `{ state: "dismissed" }`（返答タスクも対応不要にする）。自分の番の「対応不要」（`e`）と「完了」（Space）も、図つきの問いの返答タスクなら問いを閉じる（AI には `{ dismissed: true }`）
 - 一覧（`GET /api/queue`）の `QueueFollowUp` に `askUser: <問いの ID>`（`ask: true`、`expiresAt: null`）。中身は一覧・SSE に入れない。行の「待っている理由」（`GET /api/work-items/:id/glance`）は、カードに開いている問いがあれば `kind: "ask"` で問いと案の名前（メモリから。表示の瞬間だけ）
 - web のキーは `["ask", id]`（staleTime 0・gcTime 0。返したら queue・glance と一緒に読み直す）
+- 拡張は同じ関数を `ExtDeps.ai.asks` で呼ぶ（28 章。ADR 0025）。待ち（31.1）の `askUser` が、図つきの問いが開いているカードの印
 
 ### 41.3 判定（DB に残るもの）
 

@@ -24,10 +24,18 @@
  * - GET・POST /api/ext/test/instruct/:workItemId: 次の指示の判定と送信（ai.instructCheck・ai.instruct）
  * - GET /api/ext/test/wait/:workItemId・POST /api/ext/test/answer/:workItemId: 待ちの中身と答え（ai.wait・ai.answer）
  * - GET /api/ext/test/day/:date（today は今日の論理日）: 1 日のビュー（day.today・day.get）
+ * - GET /api/ext/test/asks?workItemId・GET /api/ext/test/asks/:id・GET /api/ext/test/asks/:id/figure/:which（n か explain）・
+ *   POST /api/ext/test/asks/:id/answer・POST /api/ext/test/asks/:id/dismiss: 図つきの問い（ai.asks。ADR 0025）
  *   どれも結果をそのまま返す（失敗は結果の状態コードと { error }）
  * - start: 起動したことを記録し、stop で外す。通知の保留を1つ足す（題名に `[hold]` を含むカードを止める）。
+ *   図つきの問いの変化（ai.asks.subscribe。ID と状態だけ）を testState.asks に記録する
  */
-import type { DaemonExtension, DaemonExtHost, ExtResult } from "../../src/ext/types.ts";
+import type {
+  DaemonExtension,
+  DaemonExtHost,
+  ExtAskChange,
+  ExtResult,
+} from "../../src/ext/types.ts";
 
 /** 部品の結果を HTTP の応答にする（失敗は状態コードと { error }） */
 const reply = <T>(
@@ -39,7 +47,8 @@ export const testState: {
   started: number;
   stopped: number;
   held: number;
-} = { started: 0, stopped: 0, held: 0 };
+  asks: ExtAskChange[];
+} = { started: 0, stopped: 0, held: 0, asks: [] };
 
 export default function create(host: DaemonExtHost): DaemonExtension {
   const { z } = host;
@@ -213,6 +222,19 @@ export default function create(host: DaemonExtHost): DaemonExtension {
         const d = deps.day.get(date);
         return d ? c.json(d) : c.json({ error: "invalid_date" }, 400);
       });
+      app.get("/asks", (c) => {
+        const wi = c.req.query("workItemId");
+        return c.json(deps.ai.asks.list(wi !== undefined ? { workItemId: wi } : {}));
+      });
+      app.get("/asks/:id", (c) => reply(c, deps.ai.asks.get(c.req.param("id"))));
+      app.get("/asks/:id/figure/:which", (c) => {
+        const w = c.req.param("which");
+        return reply(c, deps.ai.asks.figure(c.req.param("id"), w === "explain" ? w : Number(w)));
+      });
+      app.post("/asks/:id/answer", async (c) =>
+        reply(c, deps.ai.asks.answer(c.req.param("id"), await c.req.json())),
+      );
+      app.post("/asks/:id/dismiss", (c) => reply(c, deps.ai.asks.dismiss(c.req.param("id"))));
       app.post("/awake", (c) => {
         const release = deps.power.keepAwake("test");
         release();
@@ -227,8 +249,12 @@ export default function create(host: DaemonExtHost): DaemonExtension {
           testState.held += items.length;
         },
       );
+      const unask = deps.ai.asks.subscribe((ch) => {
+        testState.asks.push(ch);
+      });
       return {
         stop() {
+          unask();
           unhold();
           testState.stopped += 1;
         },

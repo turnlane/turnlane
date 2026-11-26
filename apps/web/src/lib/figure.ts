@@ -14,9 +14,9 @@
  *
  * アプリ全体の CSP はここでは足さない（この枠だけ）。
  */
-import { ASK_FIGURE_VARS } from "@turnlane/core/web";
+import { ASK_FIGURE_VARS, FIGURE_CSP, sanitizeFigure } from "@turnlane/core/web";
 
-export const FIGURE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+export { FIGURE_CSP };
 
 /** --tl-* → Turnlane の CSS 変数（styles.css の --dl-*）か、文字の並び */
 const SOURCES: Record<(typeof ASK_FIGURE_VARS)[number], { from?: string; value?: string }> = {
@@ -66,29 +66,8 @@ export function currentFigureTheme(): FigureTheme {
   return { scheme: doc?.dataset.theme === "light" ? "light" : "dark", vars };
 }
 
-const URL_ATTRS =
-  "href|xlink:href|src|srcset|action|formaction|ping|background|poster|data|codebase|cite";
-const ATTR_RE = new RegExp(`\\s(${URL_ATTRS})\\s*=\\s*("[^"]*"|'[^']*'|[^\\s>]+)`, "gi");
-
-/**
- * 外へ移る口を取り除く（念のため。止めるのは sandbox と CSP）。script・noscript・base・iframe・object・embed・meta の
- * http-equiv を消し、URL の属性は `#` と `data:image/` で始まるものだけ残す。イベントの属性（on…）も消す
- */
-export function sanitizeFigure(html: string): string {
-  return html
-    .replace(/<script\b[\s\S]*?<\/script\s*>/gi, "")
-    .replace(/<(script|noscript|base|iframe|frame|object|embed|link|portal)\b[^>]*>/gi, "")
-    .replace(/<\/(noscript|iframe|frame|object|portal)\s*>/gi, "")
-    .replace(/<meta\b[^>]*http-equiv[^>]*>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(ATTR_RE, (all, _name: string, raw: string) => {
-      const v = raw
-        .replace(/^["']|["']$/g, "")
-        .trim()
-        .toLowerCase();
-      return v.startsWith("#") || v.startsWith("data:image/") ? all : "";
-    });
-}
+/** 外へ移る口を取り除く（core の sanitizeFigure。拡張に渡す図も同じ関数を通す。ADR 0025） */
+export { sanitizeFigure };
 
 /** 図を描く大きさの既定（スキル・ツールの説明の案内と同じ 480×320。3:2） */
 export const FIGURE_CANVAS = { width: 480, height: 320 } as const;

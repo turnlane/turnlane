@@ -44,3 +44,10 @@
 次の追加は決定 1 の「新しい部品・新しいメソッドを足す」に当たるので `EXT_API_VERSION` は 2 のまま（テスト用の拡張の版も同じ）。中身は [ADR 0024](./0024-extension-reads-session-record-and-sends-through-answer.md) と [m2-api.md](../spec/m2-api.md) 28 章。
 
 - `ExtDeps.ai.transcript`・`ai.instructCheck`・`ai.instruct`・`ai.wait`・`ai.answer`（既存の `ai` に足すメソッド）、`ExtDeps.day`（新しい部品）、型 `ExtResult`
+
+## 追記（2026-11-26）: 図つきの問いを読む・答える部品は版を上げない
+
+次の追加は決定 1 の「新しい部品・新しいメソッドを足す」「拡張に渡す型に任意のフィールドを足す」に当たるので `EXT_API_VERSION` は 2 のまま（テスト用の拡張の版も同じ）。中身は [ADR 0025](./0025-extension-reads-and-answers-ask-user.md) と [m2-api.md](../spec/m2-api.md) 28 章。
+
+- `ExtDeps.ai.asks`（既存の `ai` に足す部品。`list`・`get`・`figure`・`answer`・`dismiss`・`subscribe`）、型 `ExtAskBrief`・`ExtAskView`・`ExtAskFigure`・`ExtAskChange`
+- `WaitResponse.askUser?`（`ai.wait` が返す型の任意のフィールド。既存の値の意味は変えない）

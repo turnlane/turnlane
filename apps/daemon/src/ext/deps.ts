@@ -29,6 +29,7 @@ import type { TaskService } from "../planner/tasks.ts";
 import { lastPresentBefore, presenceIn } from "../presence/service.ts";
 import { childEnv, runSummaryCli } from "../summary/cli.ts";
 import type { SummaryService } from "../summary/service.ts";
+import { extAskAccess } from "./asks.ts";
 import { extCalendarEvents } from "./calendar.ts";
 import { extDataDir } from "./host.ts";
 import type { KeepAwake, PowerState } from "./power.ts";
@@ -201,6 +202,7 @@ export function createExtDeps(p: ExtParts, id: string): ExtDeps {
       diff: (launchId, o) => launch().diff(launchId, o),
     },
     ai: {
+      asks: extAskAccess(() => p.ai?.deps.asks ?? null),
       ...extSessionAccess({
         sqlite: p.sqlite,
         db: p.mutate.db,

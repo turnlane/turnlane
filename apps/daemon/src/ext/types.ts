@@ -17,6 +17,10 @@ import type {
   AiLaunchTool,
   AnswerInput,
   AnswerResult,
+  AskAnswerInput,
+  AskAnswerResponse,
+  AskFigureView,
+  AskState,
   ClaudeLimits,
   CreateTaskInput,
   DayDetail,
@@ -104,6 +108,60 @@ export interface ExtCalendarEvent {
   end: number;
   /** 会議（参加者か会議リンクがある。集中モードの対象と同じ判定） */
   meeting: boolean;
+}
+
+/**
+ * 図つきの問い（ADR 0022・0025）の図の有無。中身は `ai.asks.figure` で 1 つずつ読む。bytes は中身（取り除く前）の
+ * UTF-8 のバイト数。error は MCP のプロセスが読めなかった・大きすぎた図（画面は「図を読めませんでした」）
+ */
+export type ExtAskFigure = { bytes: number } | { error: "too_large" | "unreadable" };
+
+/** 開いている図つきの問いの一覧の 1 件（`ai.asks.list`。中身は付けない） */
+export interface ExtAskBrief {
+  id: string;
+  workItemId: string | null;
+  /**
+   * open = 答えを待っている。answered = 返した（AI 側の MCP のプロセスが受け取るまでの数秒〜1 分。受け取ると一覧から
+   * 消える。カードはそれまで回答待ちのまま）
+   */
+  state: "open" | "answered";
+  createdAt: number;
+  answeredAt: number | null;
+}
+
+/**
+ * 図つきの問い（`ai.asks.get`）。画面の `GET /api/asks/:id`（AskView）と同じで、図の中身の代わりに有無と大きさ。
+ * question・context・options・explain は state が open の間だけ付く（閉じた・返した問いは状態と時刻だけ）
+ */
+export interface ExtAskView {
+  id: string;
+  workItemId: string | null;
+  state: AskState;
+  createdAt: number;
+  /** 閉じた時刻（返した問いは返した時刻）。開いていれば null */
+  closedAt: number | null;
+  question?: string;
+  context?: string;
+  options?: {
+    /** 1 始まり。`ai.asks.figure(id, n)` の n */
+    n: number;
+    /** 答えの choice に渡す名前 */
+    label: string;
+    description: string;
+    recommended: boolean;
+    figure?: ExtAskFigure;
+  }[];
+  /** 説明のページ（`ai.asks.figure(id, "explain")`） */
+  explain?: ExtAskFigure;
+}
+
+/** 問いの状態が変わった（開いた・カードが決まった・返した・AI が受け取った・閉じた）。中身は付けない */
+export interface ExtAskChange {
+  id: string;
+  workItemId: string | null;
+  state: AskState;
+  /** まだ一覧（`ai.asks.list`）に出る（開いている、または返したが AI がまだ受け取っていない） */
+  live: boolean;
 }
 
 /** ExtDeps.tasks.update で変えられるもの */
@@ -259,7 +317,7 @@ export interface ExtDeps {
     ): Promise<WorkDiffView | null>;
   };
   /**
-   * AI の作業（ADR 0024 の部品は transcript・instructCheck・instruct・wait・answer）。本体はこれらを自分から呼ばない。
+   * AI の作業（ADR 0024 の部品は transcript・instructCheck・instruct・wait・answer、ADR 0025 は asks）。本体はこれらを自分から呼ばない。
    * 読んだ文・送った文は本体の DB・ログ・SSE・MCP・エクスポートに入らない（拡張が渡された文をどう扱うかは拡張の責任）
    */
   ai: {
@@ -280,13 +338,49 @@ export interface ExtDeps {
      * 合わなければ 400 invalid_input）。文は保存しない
      */
     instruct(workItemId: string, input: InstructInput): Promise<ExtResult<InstructResult>>;
-    /** 待ちの中身と届け先（`GET /api/work-items/:id/wait` と同じ。問いの全文は呼んだ瞬間に読む） */
+    /**
+     * 待ちの中身と届け先（`GET /api/work-items/:id/wait` と同じ。問いの全文は呼んだ瞬間に読む）。カードに図つきの問いが
+     * 開いていれば kind は none で `askUser` にその ID が付く（答えは下の `asks` で返す。ADR 0025）
+     */
     wait(workItemId: string): Promise<ExtResult<WaitResponse>>;
     /**
      * 待ちに答える（`POST /api/work-items/:id/answer` と同じ 3 つの形 `{ text }`・`{ allow: true }`・`{ choices }`、同じ検証・
-     * 確かめ・結果。待ちが閉じていれば 409 wait_closed で送らない）。答えは保存しない
+     * 確かめ・結果。待ちが閉じていれば 409 wait_closed で送らない）。答えは保存しない。図つきの問いには使えない（409 wait_closed）
      */
     answer(workItemId: string, input: AnswerInput): Promise<ExtResult<AnswerResult>>;
+    /**
+     * 図つきの問い（MCP の ask_user。ADR 0022・0025）。画面の `/api/asks/:id`・`/answer`・`/dismiss` と同じ関数・検証・
+     * 閉じ方。中身はデーモンのメモリにだけあり、呼んだ瞬間に写して返す（本体は保存しない。拡張も保存しない）。
+     * 取り込みが動いていなければ list は空、ほかは 409 `ingestion is not running`
+     */
+    asks: {
+      /**
+       * 開いている問い（返したが AI がまだ受け取っていないものを含む）を新しい順に。workItemId を渡せばそのカードだけ。
+       * 自分の番（`queue()`）では、同じ問いが `followUps[].askUser` に出る
+       */
+      list(o?: { workItemId?: string }): ExtAskBrief[];
+      /** 問いの本体（図の中身は付けない）。知らない問い（デーモンの再起動で消えた・控えの 1 時間を過ぎた）は 404 ask_not_found */
+      get(askId: string): ExtResult<ExtAskView>;
+      /**
+       * 図の中身を 1 つ（which は案の n か "explain"）。web の枠と同じく外へ移る口を取り除いた静的な HTML / SVG（`{ html }`。
+       * 1 つ 200 KB まで）、読めなかった図は `{ error }`。描くときは sandbox（スクリプトなし）と `FIGURE_CSP` の枠に入れ、
+       * `ASK_FIGURE_VARS` の CSS 変数を渡す。404 ask_not_found・no_figure（その位置に図が無い）、409 ask_closed
+       */
+      figure(askId: string, which: number | "explain"): ExtResult<AskFigureView>;
+      /**
+       * 返す（画面の「返す」と同じ）。choice は案の label、note はメモ（4,000 字まで）。メモだけでもよい。
+       * 400 invalid_input（知らない案・空・長すぎる）、404 ask_not_found、409 ask_closed（もう返した・閉じた・AI 側で
+       * 打ち切られた。どれかは get の state で分かる）
+       */
+      answer(askId: string, input: AskAnswerInput): ExtResult<AskAnswerResponse>;
+      /** 閉じる（画面の「閉じる」と同じ。返答タスクも対応不要にし、AI には dismissed）。404 ask_not_found、409 ask_closed */
+      dismiss(askId: string): ExtResult<{ state: "dismissed" }>;
+      /**
+       * 問いの状態の変化を知る（ID・カード・状態だけ。本体の SSE には何も足さない）。返した関数で外す。
+       * `events.subscribe` の follow_up でも開いた・閉じたは分かるが、返した瞬間と AI が受け取った瞬間はこちらでしか分からない
+       */
+      subscribe(l: (c: ExtAskChange) => void): () => void;
+    };
     /** 利用者の claude / codex の CLI を1回だけ動かす（日報の要約と同じ起動の仕方。ツールなし・セッションを保存しない） */
     runOneShot(o: {
       tool: "claude_code" | "codex";

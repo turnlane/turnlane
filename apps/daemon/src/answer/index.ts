@@ -85,6 +85,8 @@ export interface AnswererOptions {
   sessionWait?: (workItemId: string) => derive.SessionWait | null;
   /** 待っている Claude Code の PermissionRequest の hook（ADR 0023）。無ければ端末に打つだけ */
   hookWaits?: HookWaits;
+  /** カードに開いている図つきの問いの ID（ADR 0022。WaitResponse.askUser。ADR 0025）。無ければ付けない */
+  askOn?: (workItemId: string) => string | null;
 }
 
 export class Answerer {
@@ -196,10 +198,13 @@ export class Answerer {
       sessionWait: this.#sessionWait(workItemId),
     });
     if (!w) return null;
+    // 図つきの問いが開いていれば、その ID（答えは問いの口で。中身は付けない）
+    const askUser = this.o.askOn?.(workItemId) ?? null;
     const base = {
       workItemId,
       followUpId: w.wait?.followUpId ?? null,
       kind: w.kind,
+      ...(askUser ? { askUser } : {}),
       readAt: this.o.now(),
     };
     const off = !this.o.enabled();

@@ -1,6 +1,6 @@
 # ADR 0022: 図つきの問い（MCP の ask_user）: 答えをツールの結果で AI に戻す。中身はデーモンのメモリにだけ持つ
 
-- ステータス: Accepted（2026-11-16。2026-11-19 追記あり。末尾）
+- ステータス: Accepted（2026-11-16。2026-11-19 追記あり。末尾）。Amended by [ADR 0025](0025-extension-reads-and-answers-ask-user.md)（Decision 2: 拡張も開いている問いを読み、答えを返せる）
 - 日付: 2026-11-16
 - Amends: [ADR 0021](0021-report-from-own-scripts-and-agents.md) の Decision 6（この口に限る）
 

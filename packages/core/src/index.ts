@@ -21,9 +21,11 @@ export {
   ASK_OPTIONS_MAX,
   ASK_OPTIONS_MIN,
   ASK_QUESTION_MAX,
+  FIGURE_CSP,
   figureBytes,
   parseAskAnswer,
   parseAskInput,
+  sanitizeFigure,
 } from "./ask.ts";
 export {
   ASK_BLOCK_END,

@@ -29,7 +29,7 @@ import { extract, toLine } from "../apps/cli/src/hook/run.ts";
 import { FakeGit } from "../apps/daemon/src/ingest/git.ts";
 import { FileLogger } from "../apps/daemon/src/log.ts";
 import { type RunningDaemon, startDaemon } from "../apps/daemon/src/main.ts";
-import fixture from "../apps/daemon/test/ext-fixture/daemon.ts";
+import fixture, { testState as fixtureState } from "../apps/daemon/test/ext-fixture/daemon.ts";
 import { claudeTranscript } from "../apps/daemon/test/helpers/transcript.ts";
 import { SENTINEL_PREFIX, sentinelizeTree } from "../packages/collectors/src/testing/index.ts";
 import { exportJsonl, openDatabase, putSetting, resolvePaths } from "../packages/core/src/index.ts";
@@ -334,6 +334,56 @@ async function sentinelRun(store: boolean) {
       expect(answered).toBe(1);
       expect(await polled).toContain(`${SENTINEL_PREFIX}hook answer`);
     }
+    // 図つきの問い（ADR 0022）を拡張の部品で読んで返す（ADR 0025）: 問い・案・図・メモに番兵を入れる。拡張のルートの応答には
+    // 出てよい（呼んだ瞬間に写すだけ）。後の検査で、どれも DB（保存の設定によらず）・ログ・SSE・spool に残らないことを見る
+    const askMark = `${SENTINEL_PREFIX}EXTASK_6f3d`;
+    {
+      const opened = (await (
+        await fetch(`${daemon.url}/api/asks`, {
+          method: "POST",
+          headers: { ...auth, "content-type": "application/json" },
+          body: JSON.stringify({
+            question: `${askMark} q`,
+            context: `${askMark} ctx`,
+            options: [
+              {
+                label: "A",
+                description: `${askMark} a`,
+                figure: { html: `<svg><text>${askMark}</text></svg>` },
+              },
+              { label: "B", description: "b" },
+            ],
+            explain: { html: `<p>${askMark}</p>` },
+            // 取り込んだカードの待ちを変えないよう、どのターンとも重ならないフォルダ（自分のカードになる）
+            cwd: "/fixture/ask-elsewhere",
+          }),
+        })
+      ).json()) as { id: string; workItemId: string | null };
+      expect(opened.workItemId).not.toBeNull();
+      const polled = fetch(`${daemon.url}/api/asks/${opened.id}/result?wait=5000`, {
+        headers: auth,
+      }).then((r) => r.text());
+      const ext = (path: string, body?: unknown) =>
+        fetch(`${daemon?.url}/api/ext/test/asks${path}`, {
+          method: body === undefined ? "GET" : "POST",
+          headers: {
+            ...auth,
+            ...(body !== undefined ? { "content-type": "application/json" } : {}),
+          },
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        }).then((r) => r.text());
+      expect(await ext("")).toContain(opened.id);
+      expect(await ext(`/${opened.id}`)).toContain(`${askMark} q`);
+      expect(await ext(`/${opened.id}/figure/1`)).toContain(askMark);
+      expect(await ext(`/${opened.id}/figure/explain`)).toContain(askMark);
+      expect(await ext(`/${opened.id}/answer`, { choice: "A", note: `${askMark} note` })).toContain(
+        '"state":"answered"',
+      );
+      expect(await polled).toContain(`${askMark} note`);
+      // 待ち（ai.wait）は問いの ID だけを示していた。変化の知らせは ID と状態だけ
+      expect(JSON.stringify(fixtureState.asks)).not.toContain(SENTINEL_PREFIX);
+      expect(fixtureState.asks.some((c) => c.id === opened.id)).toBe(true);
+    }
     // 判定・取り込みをもう一度回す（glance の後でも DB に何も書かれない）
     await ai.supervisor.scanAll();
     await ai.supervisor.whenIdle();
@@ -427,6 +477,11 @@ async function sentinelRun(store: boolean) {
     await sseDone;
     expect(sse.length).toBeGreaterThan(0);
     expect(sse).not.toContain(SENTINEL_PREFIX);
+    // 図つきの問いの中身は、保存の設定によらず DB・WAL・ログに無い（ADR 0022 の Decision 2。拡張が読んでも同じ。ADR 0025）
+    for (const p of [paths.dbPath, `${paths.dbPath}-wal`, paths.logPath])
+      expect(bytesContain(p, askMark)).toBe(false);
+    for (const f of readdirSync(paths.spoolDir))
+      expect(bytesContain(join(paths.spoolDir, f), askMark)).toBe(false);
     // ログ（glance の後も）
     expect(bytesContain(paths.logPath, SENTINEL_PREFIX)).toBe(false);
     if (!store) {

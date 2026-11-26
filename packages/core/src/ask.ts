@@ -40,6 +40,37 @@ export const ASK_FIGURE_VARS = [
   "--tl-mono",
 ] as const;
 
+/**
+ * 図の枠に入れる CSP（web の枠と、拡張が図を描くときの約束。ADR 0022 の Decision 4・ADR 0025）。外の画像・文字・スタイル・
+ * 接続はすべて止まる
+ */
+export const FIGURE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+
+const URL_ATTRS =
+  "href|xlink:href|src|srcset|action|formaction|ping|background|poster|data|codebase|cite";
+const ATTR_RE = new RegExp(`\\s(${URL_ATTRS})\\s*=\\s*("[^"]*"|'[^']*'|[^\\s>]+)`, "gi");
+
+/**
+ * 図から外へ移る口を取り除く（念のため。止めるのは sandbox と CSP）。script・noscript・base・iframe・object・embed・meta の
+ * http-equiv を消し、URL の属性は `#` と `data:image/` で始まるものだけ残す。イベントの属性（on…）も消す。
+ * web の枠（apps/web/src/lib/figure.ts）と、拡張に渡す図（ADR 0025）が同じ関数を通す
+ */
+export function sanitizeFigure(html: string): string {
+  return html
+    .replace(/<script\b[\s\S]*?<\/script\s*>/gi, "")
+    .replace(/<(script|noscript|base|iframe|frame|object|embed|link|portal)\b[^>]*>/gi, "")
+    .replace(/<\/(noscript|iframe|frame|object|portal)\s*>/gi, "")
+    .replace(/<meta\b[^>]*http-equiv[^>]*>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(ATTR_RE, (all, _name: string, raw: string) => {
+      const v = raw
+        .replace(/^["']|["']$/g, "")
+        .trim()
+        .toLowerCase();
+      return v.startsWith("#") || v.startsWith("data:image/") ? all : "";
+    });
+}
+
 type Parsed<T> = { ok: true; value: T } | { ok: false; field: string };
 
 const isObj = (v: unknown): v is Record<string, unknown> =>

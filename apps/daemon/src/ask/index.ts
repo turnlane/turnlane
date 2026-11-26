@@ -205,15 +205,22 @@ export class AskService {
     }
   }
 
+  /** カードに開いている（返す前の）問いのうち一番新しいもの。glance・待ち（WaitResponse.askUser）・拡張が同じ選び方をする */
+  openOn(workItemId: string): AskRecord | null {
+    return (
+      this.store
+        .live()
+        .filter((x) => x.workItemId === workItemId && x.state === "open" && x.content)
+        .sort((a, b) => b.createdAt - a.createdAt)[0] ?? null
+    );
+  }
+
   /**
    * 行の「待っている理由」（GET /api/work-items/:id/glance）: カードに開いている問いがあれば、問いと案の名前を返す
    * （表示の瞬間にメモリから。保存しない）。無ければ null
    */
   glance(workItemId: string, now: number): GlanceResponse | null {
-    const r = this.store
-      .live()
-      .filter((x) => x.workItemId === workItemId && x.state === "open" && x.content)
-      .sort((a, b) => b.createdAt - a.createdAt)[0];
+    const r = this.openOn(workItemId);
     if (!r?.content) return null;
     const labels = r.content.options.map((o) => o.label);
     return {

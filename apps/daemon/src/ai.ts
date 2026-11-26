@@ -326,6 +326,7 @@ export function createAiSystem(o: AiOptions): AiSystem {
     showDetail: () => getSetting<unknown>(o.mutate.db, "turn.show_detail") !== false,
     sessionWait: (id) => runner.sessionWait(id),
     hookWaits,
+    askOn: (id) => asks?.openOn(id)?.id ?? null,
   });
   /** 答える対象の待ち（D-240。queue の item・詳細に付ける。wait・answer と同じ判定） */
   const openWait = (id: string) => openWaitFor(o.sqlite, id, runner.sessionWait(id)) ?? undefined;

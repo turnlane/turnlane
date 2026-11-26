@@ -78,6 +78,11 @@ export interface WaitResponse {
   error?: ErrorKind;
   unavailable?: GlanceUnavailable;
   delivery: AnswerDelivery;
+  /**
+   * カードに開いている図つきの問い（MCP の ask_user。ADR 0022）の ID（一番新しいもの）。あるとき kind は none で、答えは
+   * この待ち（answer）ではなく問いの口（画面は `/api/asks/:id`、拡張は `ai.asks`。ADR 0025）で返す。中身は付けない
+   */
+  askUser?: string;
   readAt: EpochMs;
 }
 

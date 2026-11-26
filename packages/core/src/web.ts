@@ -39,6 +39,8 @@ export {
   ASK_NOTE_MAX,
   ASK_OPTIONS_MAX,
   ASK_QUESTION_MAX,
+  FIGURE_CSP,
+  sanitizeFigure,
 } from "./ask.ts";
 export {
   CALENDAR_COLOR_KEYS,
