@@ -16,6 +16,8 @@ import type {
   QueueSummaryResponse,
   ReadMeta,
   ReportPlanView,
+  TranscriptPage,
+  TranscriptQuery,
 } from "@turnlane/core/api";
 import { backToTurnInput, mergeWorkItemInput, snoozeInput } from "@turnlane/core/api";
 import { queueSummary, type UpdateMenuItem } from "@turnlane/core/web";
@@ -67,6 +69,11 @@ export interface AiDeps {
    * ログ・SSE・MCP・通知には出さない
    */
   lastReply(id: string): Promise<LastReplyResponse | null>;
+  /**
+   * 会話を範囲で読む（ADR 0026。広げた画面）。拡張の部品 `ai.transcript` と同じ readTranscriptFor を通る。AI 項目が無ければ
+   * null。結果は応答にだけ入れ、DB・ログ・SSE・MCP・通知には出さない
+   */
+  transcript(id: string, q: TranscriptQuery): TranscriptPage | null;
   /** 保存した待ちの中身の件数（設定 › データ。ADR 0018） */
   storedDetail(): { instructions: number; waits: number };
   /** 保存した待ちの中身を消す（指示の 1 行目と待ちの中身。ADR 0018） */
@@ -200,6 +207,21 @@ const ref = (v: { followUpId?: string | undefined; workItemId?: string | undefin
   ...(v.workItemId !== undefined ? { workItemId: v.workItemId } : {}),
 });
 const bulkInput = z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(500) });
+
+/**
+ * GET /api/work-items/:id/transcript の問い合わせ（ADR 0026）。位置は前の応答の cursor をそのまま（形は readTranscript が
+ * 確かめる）。件数は 1〜50（既定 20。範囲の外は transcriptLimit が収める）
+ */
+const transcriptQuery = z
+  .object({
+    before: z.string().min(1).max(80).optional(),
+    after: z.string().min(1).max(80).optional(),
+    limit: z
+      .string()
+      .regex(/^\d{1,3}$/)
+      .optional(),
+  })
+  .strict();
 
 /** POST /api/asks/:id/answer（案の名前とメモ。中身の検証は core の parseAskAnswer） */
 const askAnswerInput = z.object({
@@ -346,6 +368,17 @@ export function createAiRoutes(
       .get("/work-items/:id/last-reply", async (c) => {
         c.header("Cache-Control", "no-store");
         const r = await deps().lastReply(c.req.param("id"));
+        return r ? c.json(r) : c.json({ error: "not_found" }, 404);
+      })
+      // 会話をさかのぼる（ADR 0026。広げた画面）: 求めたときに記録を範囲で読む。保存しない・ログに出さない（no-store）
+      .get("/work-items/:id/transcript", zValidator("query", transcriptQuery, invalid), (c) => {
+        c.header("Cache-Control", "no-store");
+        const v = c.req.valid("query");
+        const r = deps().transcript(c.req.param("id"), {
+          ...(v.before !== undefined ? { before: v.before } : {}),
+          ...(v.after !== undefined ? { after: v.after } : {}),
+          ...(v.limit !== undefined ? { limit: Number(v.limit) } : {}),
+        });
         return r ? c.json(r) : c.json({ error: "not_found" }, 404);
       })
       // Turnlane から答える（D-238）: 待ちの中身（問いの全文は表示の瞬間に読む。保存しない）と届け先。no-store

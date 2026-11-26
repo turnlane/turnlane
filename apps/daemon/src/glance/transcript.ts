@@ -1,6 +1,7 @@
 /**
- * セッションの記録を範囲で読む（ADR 0024。拡張の部品 `ExtDeps.ai.transcript`）: 呼ばれた瞬間に、その AI 項目のセッションの
- * 記録（Claude Code のトランスクリプト）を読み、人の指示と AI の文の項目を古い順に返す。
+ * セッションの記録を範囲で読む（ADR 0024。拡張の部品 `ExtDeps.ai.transcript`、ADR 0026。広げた画面の
+ * `GET /api/work-items/:id/transcript`）: 呼ばれた瞬間に、その AI 項目のセッションの記録（Claude Code のトランスクリプト）を
+ * 読み、人の指示と AI の文の項目を古い順に返す。拡張の部品と HTTP の口はどちらも readTranscriptFor を通る（規則を二重に持たない）。
  *
  * - 読んだ文は返すだけ。DB・ログ・SSE・MCP・通知・記録・エクスポートに渡さない。このモジュールはロガーを受け取らない
  * - 読むセッションは最後の返答と同じ（`sessionOf`: AI 項目の最後のターンのセッション）。カーソルにはセッションが入って
@@ -11,7 +12,7 @@
  */
 import type { Database } from "bun:sqlite";
 import { claudeTranscriptRange, findClaudeTranscript } from "@turnlane/collectors";
-import { transcriptLimit, transcriptTextOf } from "@turnlane/core";
+import { getSetting, transcriptLimit, transcriptTextOf } from "@turnlane/core";
 import type { TranscriptPage, TranscriptQuery } from "@turnlane/core/api";
 import { type SessionRow, sessionOf } from "./index.ts";
 
@@ -111,4 +112,21 @@ export function readTranscript(
     hasBefore: r.hasBefore,
     hasAfter: r.hasAfter,
   };
+}
+
+/**
+ * 設定「行に中身を出す」（turn.show_detail）を読んで readTranscript を呼ぶ。拡張の部品（ext/sessions.ts）と HTTP の口
+ * （GET /api/work-items/:id/transcript）が同じこの関数を通る。AI 項目が無ければ null
+ */
+export function readTranscriptFor(
+  sqlite: Database,
+  db: Parameters<typeof getSetting>[0],
+  workItemId: string,
+  q: TranscriptQuery,
+  now: number,
+): TranscriptPage | null {
+  return readTranscript(sqlite, workItemId, q, {
+    now,
+    showDetail: getSetting<unknown>(db, "turn.show_detail") !== false,
+  });
 }

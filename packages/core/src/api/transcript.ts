@@ -1,5 +1,6 @@
 /**
- * セッションの記録を範囲で読む（ADR 0024）の型。拡張の部品 `ExtDeps.ai.transcript` が返す（HTTP の口は無い）。
+ * セッションの記録を範囲で読む（ADR 0024）の型。拡張の部品 `ExtDeps.ai.transcript` と、広げた画面の
+ * `GET /api/work-items/:id/transcript`（ADR 0026。no-store）が返す（どちらも同じ関数を通る）。
  * 要求のたびに記録を読むだけで、DB・ログ・SSE・MCP・エクスポートには出さない。
  */
 import type { EpochMs } from "./common.ts";

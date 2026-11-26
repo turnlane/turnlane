@@ -1,6 +1,6 @@
 # ADR 0024: 拡張はセッションの記録を範囲で読める（保存しない）。次の指示と答えは本体と同じ確かめを通す
 
-- ステータス: Accepted（PO の依頼。2026-11-25）
+- ステータス: Accepted（PO の依頼。2026-11-25）。Amended by [ADR 0026](./0026-expanded-detail-reads-the-conversation-back.md)（決定 5 のうち「本体の画面・HTTP の API の動きは変えない」を改め、広げた画面が同じ関数で記録を範囲で読む口 `GET /api/work-items/:id/transcript` を足す。本体が自分から読まない・送らないことは変えない）
 - 日付: 2026-11-25
 - 関係: Amends [ADR 0015](./0015-extension-points-and-separately-licensed-additions.md)（決定 1 の部品の一覧に足す）。[ADR 0017](./0017-extension-api-version-rule.md) の決定 1 に当たるので `EXT_API_VERSION` は上げない。[ADR 0018](./0018-bounded-local-storage-of-wait-details.md)・[ADR 0019](./0019-answer-from-turnlane.md)（Decision 4・10・11）・[ADR 0023](./0023-answer-through-the-permission-hook.md) の規則をそのまま使う
 

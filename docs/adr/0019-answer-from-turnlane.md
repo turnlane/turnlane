@@ -1,6 +1,6 @@
 # ADR 0019: Turnlane から答える: 答えは端末に文字として届ける。自動では送らない
 
-- ステータス: Accepted（D-238。2026-10-20）。Amended by [ADR 0023](0023-answer-through-the-permission-hook.md)（Claude Code の許可待ち・AskUserQuestion は、PermissionRequest の hook が待っていれば hook で返す。Decision 1・7 の一部）
+- ステータス: Accepted（D-238。2026-10-20）。Amended by [ADR 0023](0023-answer-through-the-permission-hook.md)（Claude Code の許可待ち・AskUserQuestion は、PermissionRequest の hook が待っていれば hook で返す。Decision 1・7 の一部）。Amended by [ADR 0026](0026-expanded-detail-reads-the-conversation-back.md)（Decision 10: 広げた画面に限り、最後の返答の上に前のやり取りも表示の瞬間に読んで出す。保存しないことは変えない）
 - 日付: 2026-10-20
 
 ## Context

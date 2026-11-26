@@ -54,6 +54,7 @@ import {
 import { type GhClient, PrPoller } from "./github/pr-poller.ts";
 import { readGlance, snapshotWaitDetails } from "./glance/index.ts";
 import { readLastReply } from "./glance/last-reply.ts";
+import { readTranscriptFor } from "./glance/transcript.ts";
 import type { AiDeps, SourceView } from "./http/ai-routes.ts";
 import type { SseHub } from "./http/sse.ts";
 import { dirExcludeGlobs } from "./ingest/enrich.ts";
@@ -443,6 +444,8 @@ export function createAiSystem(o: AiOptions): AiSystem {
       const instruct = r ? await answerer.instructCheck(id) : null;
       return r && instruct ? { ...r, instruct } : r;
     },
+    // 会話をさかのぼる（ADR 0026）: 拡張の部品 ai.transcript と同じ関数。読んだ文は応答にだけ入れる
+    transcript: (id, q) => readTranscriptFor(o.sqlite, o.mutate.db, id, q, o.clock.now()),
     storedDetail: () => storedDetailCounts(o.sqlite),
     clearStoredDetail: () => {
       const n = storedDetailCounts(o.sqlite);

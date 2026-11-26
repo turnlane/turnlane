@@ -1,6 +1,6 @@
 /**
  * 拡張の部品のうち、AI の作業の記録を読む・次の指示と答えを送るもの（ADR 0024）。HTTP のハンドラと同じ関数
- * （`readTranscript`、`Answerer` の wait・answer・instructCheck・instruct）を呼び、判定と送信の規則を二重に持たない。
+ * （`readTranscriptFor`、`Answerer` の wait・answer・instructCheck・instruct）を呼び、判定と送信の規則を二重に持たない。
  *
  * - 入力は HTTP と同じ zod の形（answer/input.ts）で検証する。合わなければ 400 invalid_input（HTTP と同じ）
  * - 送るのは拡張が呼んだときだけ。確かめ（終わったセッションに打たない・待ちが閉じていれば送らない・確かめが落ちたら
@@ -8,12 +8,12 @@
  * - 読んだ文・送った文はここでログにも SSE にも出さない（このモジュールはロガーを受け取らない）
  */
 import type { Database } from "bun:sqlite";
-import { getSetting } from "@turnlane/core";
+import type { getSetting } from "@turnlane/core";
 import type { AnswerInput, InstructInput } from "@turnlane/core/api";
 import type { AiSystem } from "../ai.ts";
 import { answerInput, instructInput } from "../answer/input.ts";
 import { OpError } from "../derive/ops.ts";
-import { readTranscript } from "../glance/transcript.ts";
+import { readTranscriptFor } from "../glance/transcript.ts";
 import type { ExtDeps, ExtResult } from "./types.ts";
 
 export interface ExtSessionParts {
@@ -54,10 +54,7 @@ export function extSessionAccess(p: ExtSessionParts): SessionAccess {
   const answerer = () => p.ai?.deps.answerer ?? null;
   return {
     transcript(workItemId, q = {}) {
-      const r = readTranscript(p.sqlite, workItemId, q, {
-        now: p.now(),
-        showDetail: getSetting<unknown>(p.db, "turn.show_detail") !== false,
-      });
+      const r = readTranscriptFor(p.sqlite, p.db, workItemId, q, p.now());
       return r ? { ok: true, value: r } : NOT_FOUND;
     },
     async instructCheck(workItemId) {

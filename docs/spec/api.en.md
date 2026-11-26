@@ -9,7 +9,7 @@ This is an English map of the daemon's HTTP API for contributors and for people 
 - **Reads** return `ReadMeta` (`today`, `displayToday`, `now`, `rev`, `tz`, `dayBoundary`) alongside the data. `rev` increases with every write; clients use it with server-sent events to refetch.
 - **Live updates.** `GET /api/events` is a server-sent events stream (`task`, `work_item`, `follow_up`, `calendar`, `source`, `day_boundary`, and a few more). Events carry IDs and kinds, never conversation text.
 - **Errors** are JSON: `{ "error": "<code>" }` with 400 for invalid input, 404 for unknown IDs, 409 when the action does not apply to the current state.
-- **Privacy.** No endpoint returns conversation text that is not stored. The few that read it from the local session log at request time (glance, wait, last reply) send `Cache-Control: no-store` and do not log it ([ADR 0005](../adr/0005-no-ai-session-body-storage-or-transmission.md), [ADR 0018](../adr/0018-bounded-local-storage-of-wait-details.md)).
+- **Privacy.** No endpoint returns conversation text that is not stored. The few that read it from the local session log at request time (glance, wait, last reply, transcript) send `Cache-Control: no-store` and do not log it ([ADR 0005](../adr/0005-no-ai-session-body-storage-or-transmission.md), [ADR 0018](../adr/0018-bounded-local-storage-of-wait-details.md)).
 
 ## Screens (aggregated reads)
 
@@ -45,6 +45,7 @@ This is an English map of the daemon's HTTP API for contributors and for people 
 | GET | `/api/work-items/:id/glance` | What the item is waiting on, read at request time (`no-store`) | — |
 | GET | `/api/work-items/:id/wait`, POST `/answer` | Answer from Turnlane: the open wait and where an answer would go; type the answer into the session's terminal tab | 31 |
 | GET | `/api/work-items/:id/last-reply`, POST `/instruct` | The AI's last reply, and sending a next instruction | 34, 35 |
+| GET | `/api/work-items/:id/transcript?before=&after=&limit=` | Earlier instructions and replies of the session, a page at a time, read at request time for the expanded AI detail (`no-store`) | 43 |
 | POST | `/api/work-items/:id/reply-task`, `/back-to-turn`, `/dismiss-limit`, `/merge`, `/check-task` | Make a reply task, put a closed item back on Your turn, dismiss a usage-limit wait, merge two items, drop an item onto your lane as a check task | 2, 32, 36 |
 | POST | `/api/follow-ups/:id/snooze` (`{ preset }` or `{ until }`), `/defer`, `/wake`, `/dismiss`, `/complete`, `/reopen`, `/engage`; `/api/follow-ups/bulk-dismiss` | Act on a Your turn item | 2, 32 |
 | GET / POST | `/api/open/options`, `/api/open`, `/api/open/apps` | Open the item where it lives (terminal tab, editor, PR, reported link) | 13 |

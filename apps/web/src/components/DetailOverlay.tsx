@@ -4,22 +4,24 @@
  *
  * - 頭: 件名、状態（詳細パネルと同じ言葉）、プロジェクト · ブランチ、右にパネルの主ボタンと同じ開き方（副の見た目）と閉じる
  * - 中（スクロールする所）: 最後の返答の全文（本文の幅は 760px まで、真ん中）。待ちがあれば、その理由と問いの全文
- *   （パネルの「待っている理由」「答える」と同じ中身。問いの全文を出す間は、同じ文の最後の返答は出さない）
+ *   （パネルの「待っている理由」「答える」と同じ中身。問いの全文を出す間は、同じ文の最後の返答は出さない）。その上に
+ *   これまでのやり取り（Transcript.tsx。上へ動かすと前の分を読む。開いたときは最後の返答が見える位置）
  * - 下に固定: 入力。状態に応じてパネルと同じ部品 — 次の指示（送れるとき・送れない理由）、答える（待ちのとき）、
  *   図つきの問いがあるときは「問いを広げる」
  * - 枠の幅が 1100px 以上なら右に細い列（成果・この項目の流れ）。狭いときは本文の下に続ける
  * - 書きかけの文はパネルと共有（lib/detail-expand.ts）。状態が変わったら中身と入力の種類がその場で変わる。項目が消えたら
  *   パネルと同じ言葉と「閉じる」
  *
- * 新しく保存するものは無い（中身は詳細パネルが読むものと同じ。会話の文は保存しない）
+ * 新しく保存するものは無い（会話の文は開いている間だけ読み、閉じたら捨てる。ADR 0026）
  */
 import type { WorkItemDetail } from "@turnlane/core/web";
 import { fmtDuration } from "@turnlane/core/web";
 import { GitBranch, Maximize2, MessagesSquare } from "lucide-react";
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useLastReply } from "../data/last-reply.ts";
 import { useWorkItem } from "../data/queries.ts";
+import { useTranscript } from "../data/transcript.ts";
 import { useI18n } from "../i18n/index.tsx";
 import { ApiError } from "../lib/api.ts";
 import { openAskOverlay } from "../lib/ask-expand.ts";
@@ -33,6 +35,7 @@ import { LastReplySection } from "./LastReply.tsx";
 import { NextInstruction } from "./NextInstruction.tsx";
 import { OverlayFrame } from "./OverlayFrame.tsx";
 import { StatusIcon } from "./StatusIcon.tsx";
+import { NewReplyBadge, TranscriptList, talkTailKey, useTalkScroll } from "./Transcript.tsx";
 import { WhyBlock } from "./TurnWhy.tsx";
 import { Button, Kbd } from "./ui.tsx";
 
@@ -48,6 +51,8 @@ export function DetailOverlay() {
  */
 const COLUMNS =
   "mx-auto grid w-full grid-cols-[minmax(0,760px)] justify-center gap-x-10 px-6 @[1100px]:grid-cols-[minmax(0,760px)_minmax(0,300px)]";
+/** 右の列は広いとき、本文と一緒に流れず上に留まる（会話が長くても成果と流れが見える） */
+const ASIDE = "@[1100px]:sticky @[1100px]:top-6 @[1100px]:self-start";
 
 function DetailOverlayHost({ id }: { id: string }) {
   const q = useWorkItem(id);
@@ -118,6 +123,11 @@ function DetailOverlayLoaded({ id, d }: { id: string; d: WorkItemDetail }) {
   const { primary } = useAiPrimary(id, d, m.head);
   const reply = useLastReply(id, m.version, !m.report).data;
   const instruct = reply?.instruct;
+  // これまでのやり取り（ADR 0026）。報告の項目には会話が無い
+  const talk = useTranscript(id, m.version, !m.report);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const currentRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const kind = detailInputKind({
     report: m.report,
     askId: m.askId,
@@ -126,6 +136,14 @@ function DetailOverlayLoaded({ id, d }: { id: string; d: WorkItemDetail }) {
   });
   // 問いの全文を「答える」が出す間は、同じ文の最後の返答と待っている理由は出さない（パネルと同じ）
   const questionShown = kind === "answer" && m.wait?.kind !== "permission";
+  const replyOk = !questionShown && reply?.state === "ok" && !!reply.text;
+  const { showNew, goHome } = useTalkScroll({
+    scroll: scrollRef,
+    current: currentRef,
+    content: contentRef,
+    talk,
+    bottomKey: `${talkTailKey(talk)}|${reply?.state ?? ""}|${reply?.text?.length ?? 0}`,
+  });
   const where = [whereName(d.workItem, t("ai.scratch")), d.workItem.branch]
     .filter(Boolean)
     .join(" · ");
@@ -209,23 +227,48 @@ function DetailOverlayLoaded({ id, d }: { id: string; d: WorkItemDetail }) {
       headerClassName="py-2.5"
       header={header}
     >
-      <div className="min-h-0 flex-1 overflow-y-auto" data-testid="detail-overlay-scroll">
-        <div className={`${COLUMNS} gap-y-8 py-6`}>
-          <div className="flex min-w-0 flex-col gap-6" data-testid="detail-overlay-main">
-            {questionShown ? (
-              <AnswerPart workItemId={id} wait={m.wait} part="question" />
-            ) : m.view && !m.askId ? (
-              <WhyBlock view={m.view} prompt={m.glance?.prompt?.text} />
-            ) : null}
-            {questionShown || m.report ? null : (
-              <LastReplySection workItemId={id} version={m.version} part="reply" />
-            )}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scrollRef}
+          className="min-h-0 flex-1 overflow-y-auto"
+          style={{ overflowAnchor: "none" }}
+          data-testid="detail-overlay-scroll"
+        >
+          <div ref={contentRef} className={`${COLUMNS} gap-y-8 py-6`}>
+            <div className="flex min-w-0 flex-col gap-6" data-testid="detail-overlay-main">
+              {m.report ? null : (
+                <TranscriptList
+                  talk={talk}
+                  below={{ replyOk, questionShown }}
+                  today={d.today}
+                  tz={m.tz}
+                />
+              )}
+              <div
+                ref={currentRef}
+                className="flex min-w-0 flex-col gap-6"
+                data-testid="detail-overlay-current"
+              >
+                {questionShown ? (
+                  <AnswerPart workItemId={id} wait={m.wait} part="question" />
+                ) : m.view && !m.askId ? (
+                  <WhyBlock view={m.view} prompt={m.glance?.prompt?.text} />
+                ) : null}
+                {questionShown || m.report ? null : (
+                  <LastReplySection workItemId={id} version={m.version} part="reply" />
+                )}
+              </div>
+            </div>
+            <aside
+              className={`flex min-w-0 flex-col gap-5 ${ASIDE}`}
+              data-testid="detail-overlay-aside"
+            >
+              <AiResultSection pr={m.pr} checks={m.checks} />
+              <FlowSection detail={d} now={m.now} tz={m.tz} />
+            </aside>
           </div>
-          <aside className="flex min-w-0 flex-col gap-5" data-testid="detail-overlay-aside">
-            <AiResultSection pr={m.pr} checks={m.checks} />
-            <FlowSection detail={d} now={m.now} tz={m.tz} />
-          </aside>
         </div>
+        <NewReplyBadge show={showNew} onGo={goHome} />
       </div>
       {input ? (
         <div className="shrink-0 border-line border-t py-3" data-testid="detail-overlay-footer">

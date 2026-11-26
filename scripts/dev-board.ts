@@ -92,6 +92,9 @@
  *   最後の動きが 1 日より前に終わったセッション 2 本（notes・ledger-app）もプロセスが残っている扱いにする（AI の画面の末尾の
  *   畳んだ「プロセスが残っている」）。既定のダミーデータ・--launch・--scratch と組み合わせると、AI の画面の節が揃う
  *   （--keep-limit を足すと、利用上限の上限待ちを対応不要にせず「後で」に残す）
+ * - --long-talk: --design instruct と一緒に。1 本目（Three-day board column widths）の前に長い会話（今日 9:00 からの 24 往復。
+ *   文・ツールの呼び出し・Markdown）を足し、広げた画面で会話をさかのぼる（ux-mvp 4.24）の確認用にする。次の指示を送ると
+ *   3 秒後に AI の返答が記録に足される（新しい返答の印の確認用）。Codex の作業（Stock display check。会話はさかのぼれない）も足す
  * - --stale-blocks: 前の日付の時間ブロックが残ったタスク（MCP の schedule_task で日付・時刻を何度か変えたもの）を足す。
  *   週ボードの明日・明後日の列で、置いたブロックと未定の出し分けを確かめる
  * 起動後に表示する URL（/auth?t=...）をブラウザで開く。Ctrl-C で止めると一時 HOME を消す。
@@ -151,6 +154,8 @@ const DENSE = args.includes("--dense");
 const MORE_EXPIRED = args.includes("--more-expired");
 /** 今日閉じたものを 8 件足す（--design day と組み合わせる。右の一覧の要約の行の確認用） */
 const MANY_CLOSED = args.includes("--many-closed");
+/** 広げた画面で会話をさかのぼる確認用の長い会話（--design instruct と一緒に。ux-mvp 4.24） */
+const LONG_TALK = args.includes("--long-talk");
 /** 確定デザインの画像と同じダミーデータ（D-114）。どの画像に合わせるか */
 /** --google: Google のカレンダー（「Google カレンダーで招待」。0.8.2）と、その予定 1 件を足す */
 const GOOGLE = args.includes("--google");
@@ -1850,6 +1855,7 @@ if (DESIGN === "instruct") {
     );
   };
   const a = session(main, "web-app", "feat/board-width");
+  if (LONG_TALK) longTalk(a.w);
   step(at("16:40"), () => {
     a.w.aiTitle(at("16:40"), L("3日ボードの列幅", "Three-day board column widths"));
     a.w.human(at("16:40"), {
@@ -1905,13 +1911,29 @@ if (DESIGN === "instruct") {
     if (argv.at(-1) === "Enter") {
       a.w.human(Date.now(), { text: "(instruction)" });
       liveStatus(p.pid, a.id, "busy", Date.now());
-      setTimeout(async () => {
+      const rescan = async () => {
         if (!ai) return;
         await ai.supervisor.probeLive();
         await ai.supervisor.scanAll();
         await ai.supervisor.whenIdle();
         ai.runner.runOnce();
-      }, 1500);
+      };
+      setTimeout(rescan, 1500);
+      // --long-talk: 3 秒後に AI が返答して止まる（広げた画面の「新しい返答」の確認用）
+      if (LONG_TALK)
+        setTimeout(() => {
+          a.w.assistantEnd(
+            Date.now(),
+            L(
+              "指示どおり直しました。**列の幅は揃っています。**",
+              "Done as asked. **The columns line up now.**",
+            ),
+            { durationMs: 3000 },
+          );
+          liveStatus(p.pid, a.id, "idle", Date.now());
+          hook("Stop", a.id, main, Date.now());
+          void rescan();
+        }, 3500);
     }
     return ok;
   };
@@ -1920,6 +1942,73 @@ if (DESIGN === "instruct") {
       process.kill(p.pid);
     } catch {}
   });
+  // Codex の作業（会話はさかのぼれない。最後の返答は読める）
+  if (LONG_TALK) {
+    const cx = codexRollout(join(home, ".codex"), {
+      sid: sid(),
+      cwd: repo("web-app"),
+      at: at("15:00"),
+      originator: "codex_cli_rs",
+    });
+    step(at("15:01"), () => {
+      cx.threadName(at("15:01"), L("在庫表示の確認", "Stock display check"));
+      cx.turn(
+        at("15:01"),
+        at("15:20"),
+        L("在庫の表示は正しく出ています。", "The stock display looks right."),
+      );
+    });
+  }
+}
+
+/**
+ * --long-talk: 長い会話（今日 9:00〜16:20 の 24 往復）。本文はすべてダミー。各往復は 指示 → 文とツール → ツールの結果 →
+ * 返答（ときどき Markdown の箇条書き・コード・長い段落）
+ */
+function longTalk(w: ReturnType<typeof session>["w"]) {
+  const topics = [
+    ["列の幅を測って", "Measure the column widths"],
+    ["左の列の余白を見直して", "Check the left column padding"],
+    ["右の列の折り返しを直して", "Fix wrapping in the right column"],
+    ["予定の帯の高さを揃えて", "Even out the event band heights"],
+    ["テストを足して", "Add tests"],
+    ["狭い画面でも確かめて", "Check it on a narrow window"],
+  ] as const;
+  for (let i = 0; i < 24; i++) {
+    const t0 = at("09:00") + i * 18 * MIN;
+    const [ja, en] = topics[i % topics.length] ?? topics[0];
+    step(t0, () => {
+      w.human(t0, { text: L(`${ja}（${i + 1}）`, `${en} (${i + 1})`) });
+      w.assistantText(
+        t0 + 20_000,
+        L(`${ja}。まず今のコードを読みます。`, `${en}. Reading the current code first.`),
+      );
+      const tu = w.toolUse(t0 + 30_000, i % 3 === 0 ? "Bash" : "Read", {
+        command: "bun test",
+        file_path: "/w/web-app/src/board.tsx",
+      });
+      w.toolResult(t0 + 40_000, tu);
+      const tu2 = w.toolUse(t0 + 50_000, "Edit", { file_path: "/w/web-app/src/board.tsx" });
+      w.toolResult(t0 + 60_000, tu2);
+    });
+    step(t0 + 8 * MIN, () =>
+      w.assistantEnd(
+        t0 + 8 * MIN,
+        i % 4 === 1
+          ? L(
+              `${i + 1} 回目の変更です。\n\n- 左の列: 16px\n- 右の列: 16px\n- 帯: 28px\n\n\`bun test\` は通っています。`,
+              `Change ${i + 1}.\n\n- Left column: 16px\n- Right column: 16px\n- Bands: 28px\n\n\`bun test\` passes.`,
+            )
+          : i % 4 === 3
+            ? L(
+                `${i + 1} 回目: 直しました。幅の計算を 1 か所にまとめ、列ごとに同じ関数を通すようにしました。狭い画面では右の列を下に回します。予定の多い日でも文字は切れません。`,
+                `Round ${i + 1}: fixed. The width math now lives in one place and every column goes through the same function. On a narrow window the right column moves below. Busy days no longer cut text off.`,
+              )
+            : L(`${i + 1} 回目: 直しました。`, `Round ${i + 1}: fixed.`),
+        { durationMs: 8 * MIN },
+      ),
+    );
+  }
 }
 // デモ動画の場面（--design demo。M6-30）。AI は 3 本が 15:20 に実行中。C だけが合図で許可待ちになる
 /** C（api-gateway · fix/auth-refresh）に Bash の許可待ちを書く（合図・--demo-waiting） */

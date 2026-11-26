@@ -270,6 +270,27 @@ async function sentinelRun(store: boolean) {
       expect(r.status).toBe(409);
       expect(await r.text()).not.toContain(SENTINEL_PREFIX);
     }
+    // 広げた画面で会話をさかのぼる（ADR 0026）: 同じ範囲の読み方を画面用の口で（no-store。後の検査で DB・ログ・SSE・MCP・
+    // エクスポートに出ない）。前へたどる位置も使う
+    let talked = "";
+    for (const id of ids) {
+      const r = await fetch(`${daemon.url}/api/work-items/${id}/transcript`, { headers: auth });
+      expect(r.headers.get("cache-control")).toBe("no-store");
+      const body = await r.text();
+      talked += body;
+      const page = JSON.parse(body) as { entries?: { cursor: string }[]; hasBefore?: boolean };
+      const first = page.entries?.[0]?.cursor;
+      if (page.hasBefore && first)
+        talked += await (
+          await fetch(
+            `${daemon.url}/api/work-items/${id}/transcript?before=${encodeURIComponent(first)}`,
+            { headers: auth },
+          )
+        ).text();
+    }
+    expect(talked).toContain('"state":"ok"');
+    expect(talked).toContain('"role":"assistant"');
+    expect(talked).toContain(mark);
     // 拡張の部品で記録を範囲で読む（ADR 0024）: 読んだ文を拡張のルートの応答に出す（呼んだ瞬間に読むだけ。後の検査で
     // DB・ログ・SSE・MCP・エクスポートに出ない）。前へたどる位置も使う。次の指示は番兵を入れても 409 で送らない
     let ranged = "";
