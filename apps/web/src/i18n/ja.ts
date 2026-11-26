@@ -749,6 +749,9 @@ export const ja: Dict = {
   "ask.hint": "1–{n} で選ぶ · ⌘⏎ で返す · f で広げる",
   "ask.hintExpanded": "1–{n} で選ぶ · ⌘⏎ で返す · esc で閉じる",
   "ask.expand": "広げる",
+  // AI の作業の詳細を広げた画面（ux-mvp 4.24）
+  "detail.askOpen": "AI からの問いがあります。図を見て案を選んでください。",
+  "detail.askExpand": "問いを広げる",
   "ask.enlargeFigure": "{label} の図を大きく",
   "ask.send": "AI に返す",
   "ask.sending": "返しています…",

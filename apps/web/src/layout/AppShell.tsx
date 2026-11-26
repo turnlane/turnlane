@@ -31,6 +31,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { AiHoverLayer } from "../components/AiHoverCard.tsx";
 import { AskOverlay } from "../components/AskOverlay.tsx";
+import { DetailOverlay } from "../components/DetailOverlay.tsx";
 import { FocusBar } from "../components/FocusBar.tsx";
 import { clientName } from "../components/items.tsx";
 import { MiniCalendar } from "../components/MiniCalendar.tsx";
@@ -115,6 +116,7 @@ export function AppShell({ conn }: { conn: ConnState }) {
       <CommandPalette />
       <FinishSheet />
       <AskOverlay />
+      <DetailOverlay />
       <TooltipLayer />
       <AiHoverLayer />
     </div>

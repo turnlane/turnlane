@@ -31,6 +31,11 @@ import { type Prompt, PromptView } from "../board/editors.tsx";
 import { AnswerSection, openAnswer, useAnswerOpen } from "../components/AnswerSection.tsx";
 import { AskSection } from "../components/AskSection.tsx";
 import { BulkBar } from "../components/BulkBar.tsx";
+import {
+  DetailExpandButton,
+  useDetailExpandKey,
+  useDropAnswerOnWaitChange,
+} from "../components/DetailExpand.tsx";
 import { FlowSection } from "../components/Flow.tsx";
 import { titleText } from "../components/items.tsx";
 import {
@@ -515,6 +520,11 @@ function QueueDetail({
   // Turnlane から答える（D-238）。答えている間は主ボタンを節の「送る」に譲る
   const canAnswer = useAnswerEnabled() && !later && !askId && answerable(item);
   const answering = useAnswerOpen(item.workItemId) && canAnswer;
+  // 報告の項目（ADR 0021）は最後の返答・次の指示を持たないので広げない
+  const report = !item.repoRoot && item.sources.some((x) => x.report);
+  // f: 広げる（ux-mvp 4.24）。図つきの問いがあれば問いが先（問いの節が受ける）
+  useDetailExpandKey(item.workItemId, { enabled: !report, hasAsk: !!askId });
+  useDropAnswerOnWaitChange(item.workItemId, item.wait);
   return (
     <ResizablePanel
       className="flex flex-col gap-5 overflow-y-auto border-line border-l px-5 py-6"
@@ -523,6 +533,8 @@ function QueueDetail({
     >
       <div className="flex items-start gap-2">
         <h2 className="min-w-0 flex-1 font-semibold text-fg text-section">{title}</h2>
+        {/* 広げる（ux-mvp 4.24）: この画面の詳細には最後の返答の節が無いので題名の右。報告の項目は出さない */}
+        {report ? null : <DetailExpandButton workItemId={item.workItemId} size="md" />}
         <button
           type="button"
           aria-label={t("action.close")}
@@ -558,9 +570,7 @@ function QueueDetail({
         <span className="flex items-center gap-1.5 text-fg2 text-meta">
           {[whereName(item, t("ai.scratch")), item.branch].filter(Boolean).join(" · ")}
           {/* 報告の項目（ADR 0021）は端末のセッションではないので、端末のアイコンを出さない */}
-          {!item.repoRoot && item.sources.some((x) => x.report) ? null : (
-            <SquareTerminal size={14} strokeWidth={1.5} aria-hidden="true" />
-          )}
+          {report ? null : <SquareTerminal size={14} strokeWidth={1.5} aria-hidden="true" />}
         </span>
       </div>
       {askId ? (

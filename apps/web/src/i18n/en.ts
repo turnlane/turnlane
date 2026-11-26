@@ -778,6 +778,9 @@ export const en = {
   "ask.hint": "1–{n} to choose · ⌘⏎ to send · f to expand",
   "ask.hintExpanded": "1–{n} to choose · ⌘⏎ to send · esc to close",
   "ask.expand": "Expand",
+  // AI の作業の詳細を広げた画面（ux-mvp 4.24）
+  "detail.askOpen": "The AI is asking a question with figures. Look at them and pick an option.",
+  "detail.askExpand": "Expand the question",
   "ask.enlargeFigure": "Enlarge the figure for {label}",
   "ask.send": "Send to AI",
   "ask.sending": "Sending…",

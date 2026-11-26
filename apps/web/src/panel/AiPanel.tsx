@@ -9,7 +9,7 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import type { OpenOptions, WorkItemDetail } from "@turnlane/core/web";
+import type { OpenOptions, WorkCheckView, WorkItemDetail } from "@turnlane/core/web";
 import { aiItemSubject, fmtClock, fmtDuration, nextWeekday, prLabel } from "@turnlane/core/web";
 import {
   ArrowRightToLine,
@@ -30,6 +30,7 @@ import { SnoozeTimeInput } from "../board/editors.tsx";
 import { AnswerSection, openAnswer, useAnswerOpen } from "../components/AnswerSection.tsx";
 import { AskSection } from "../components/AskSection.tsx";
 import { ContextMenu, type MenuEntry } from "../components/ContextMenu.tsx";
+import { useDetailExpandKey, useDropAnswerOnWaitChange } from "../components/DetailExpand.tsx";
 import { FlowSection } from "../components/Flow.tsx";
 import { LastReplySection } from "../components/LastReply.tsx";
 import { Nums } from "../components/Nums.tsx";
@@ -108,8 +109,12 @@ export function isReportItem(w: Pick<WorkItemDetail["workItem"], "repoRoot" | "s
   return !w.repoRoot && w.sources.some((s) => s.report);
 }
 
-function AiDetail({ id, d }: { id: string; d: WorkItemDetail }) {
-  const { t, locale } = useI18n();
+/**
+ * AI の詳細の中身の元（詳細パネルと、広げた画面（ux-mvp 4.24。DetailOverlay）で同じもの）: 状態の言葉、件名、待ち、
+ * 図つきの問い、答えられるか、成果、最後の返答の鍵
+ */
+export function useAiDetailModel(id: string, d: WorkItemDetail) {
+  const { locale } = useI18n();
   const now = useNow();
   const tz = d.tz;
   // 自分の番に出ていれば、待ちの長さは行と同じ始まりから（D-214 の §4）
@@ -123,12 +128,6 @@ function AiDetail({ id, d }: { id: string; d: WorkItemDetail }) {
     item?.waitingSince,
     later,
   );
-  // 差し込んだ言葉が英字で始まるとき（「API の混雑」「Web へのアクセス」）は「が」の後に空白を入れる（D-214 の §4）
-  const text = (x: AiText) =>
-    t(x.key, {
-      ...x.params,
-      ...Object.fromEntries(Object.entries(x.keyParams ?? {}).map(([k, v]) => [k, t(v)])),
-    }).replace(/が([A-Za-z])/g, "が $1");
   const pr = d.artifacts.filter((a) => a.kind === "pr").at(-1) ?? null;
   // 確認支援（差分の量・テスト・CI・worktree。D-109・D-116）
   const check = useCheck({ workItemId: id }).data;
@@ -136,11 +135,8 @@ function AiDetail({ id, d }: { id: string; d: WorkItemDetail }) {
   // 見出しは件名（spec-glance §2.2・§3.7）。自分の番に出ていれば行と同じ件名、ほかは直近の指示 → 自動の題名
   // （fix-stale-title・D-214 (1)）
   const glance = useGlance(item ?? null);
-  const itemGlance = useItemGlance(
-    id,
-    `${d.workItem.status}|${d.workItem.lastActivityAt}`,
-    item === undefined,
-  );
+  const version = `${d.workItem.status}|${d.workItem.lastActivityAt}`;
+  const itemGlance = useItemGlance(id, version, item === undefined);
   const view = item ? turnView(item, glance, locale) : null;
   const heading = view ? view.subject : aiItemSubject(d.workItem, itemGlance);
   // Turnlane から答える（D-238）: 問い・許可・エラーの待ち。対象は待ちそのもの（D-240）で、猶予の間の問いのように
@@ -149,6 +145,37 @@ function AiDetail({ id, d }: { id: string; d: WorkItemDetail }) {
   // 図つきの問い（ADR 0022）: 問いの節が案と答えを出す（端末に送る「答える」は出さない）
   const askId = item?.followUps.find((f) => f.askUser)?.askUser ?? null;
   const canAnswer = useAnswerEnabled() && !!wait && !askId;
+  useDropAnswerOnWaitChange(id, wait);
+  return {
+    now,
+    tz,
+    item,
+    later,
+    head,
+    pr,
+    checks,
+    glance,
+    view,
+    heading,
+    wait,
+    askId,
+    canAnswer,
+    version,
+    report: isReportItem(d.workItem),
+  };
+}
+
+function AiDetail({ id, d }: { id: string; d: WorkItemDetail }) {
+  const { t } = useI18n();
+  const m = useAiDetailModel(id, d);
+  const { now, tz, item, later, head, pr, checks, glance, view, heading, wait, askId, canAnswer } =
+    m;
+  // 差し込んだ言葉が英字で始まるとき（「API の混雑」「Web へのアクセス」）は「が」の後に空白を入れる（D-214 の §4）
+  const text = (x: AiText) =>
+    t(x.key, {
+      ...x.params,
+      ...Object.fromEntries(Object.entries(x.keyParams ?? {}).map(([k, v]) => [k, t(v)])),
+    }).replace(/が([A-Za-z])/g, "が $1");
   const answering = useAnswerOpen(id) && canAnswer;
   useKeys({
     answer: () => {
@@ -157,6 +184,10 @@ function AiDetail({ id, d }: { id: string; d: WorkItemDetail }) {
       return true;
     },
   });
+  // f: 広げる（ux-mvp 4.24）。図つきの問いがあれば問いが先（問いの節が受ける）
+  useDetailExpandKey(id, { enabled: !m.report, hasAsk: !!askId });
+  // 最後の返答の節が隠れている（答えている間）ときは「答える」の見出しに「広げる」を出す
+  const replyHidden = m.report || (answering && wait?.kind !== "permission");
   return (
     <>
       <PanelHead title={heading || t("common.none")} onClose={closeAi} />
@@ -244,46 +275,79 @@ function AiDetail({ id, d }: { id: string; d: WorkItemDetail }) {
         />
       </div>
       {/* 最後の返答（Issue #8）: 開いた瞬間に記録から読む。答えている間の問いは「答える」の節が全文で出すので出さない */}
-      {isReportItem(d.workItem) ? null : answering && wait?.kind !== "permission" ? null : (
-        <LastReplySection
-          key={id}
-          workItemId={id}
-          version={`${d.workItem.status}|${d.workItem.lastActivityAt}`}
-        />
+      {replyHidden ? null : (
+        <LastReplySection key={id} workItemId={id} version={m.version} expand />
       )}
-      {canAnswer ? <AnswerSection workItemId={id} wait={wait} /> : null}
-      {pr || checks ? (
-        <section className="flex flex-col gap-2 border-line border-t pt-4" data-testid="ai-result">
-          <h3 className="font-semibold text-fg2 text-meta">{t("ai.result")}</h3>
-          {pr ? (
-            <a
-              href={pr.url ?? undefined}
-              target="_blank"
-              rel="noreferrer"
-              className="flex min-w-0 items-center gap-2 rounded-card border border-line px-3 py-2 text-body text-fg hover:border-fg3"
-            >
-              <GitPullRequest
-                size={16}
-                strokeWidth={1.5}
-                className="shrink-0 text-fg2"
-                aria-hidden="true"
-              />
-              <span className="shrink-0">{prLabel(pr.ref)}</span>
-              <span className="min-w-0 flex-1 truncate">{pr.title}</span>
-              {prStateKey(pr) ? (
-                <span className="shrink-0 text-fg2 text-meta" data-testid="ai-pr-state">
-                  {t(prStateKey(pr) as MessageKey)}
-                </span>
-              ) : null}
-            </a>
-          ) : null}
-          {checks ? <CheckRows c={checks} /> : null}
-        </section>
+      {canAnswer ? (
+        <AnswerSection workItemId={id} wait={wait} expand={replyHidden && !m.report} />
       ) : null}
+      <AiResultSection pr={pr} checks={checks} />
       <FlowSection detail={d} now={now} tz={tz} />
       <p className="mt-auto text-[11px] text-fg3 leading-[14px]">{t("ai.foot")}</p>
     </>
   );
+}
+
+/** 成果（PR とレビューの判定、確認支援）。詳細パネルと広げた画面の右の列で同じ */
+export function AiResultSection({
+  pr,
+  checks,
+}: {
+  pr: WorkItemDetail["artifacts"][number] | null;
+  checks: WorkCheckView | undefined;
+}) {
+  const { t } = useI18n();
+  return pr || checks ? (
+    <section className="flex flex-col gap-2 border-line border-t pt-4" data-testid="ai-result">
+      <h3 className="font-semibold text-fg2 text-meta">{t("ai.result")}</h3>
+      {pr ? (
+        <a
+          href={pr.url ?? undefined}
+          target="_blank"
+          rel="noreferrer"
+          className="flex min-w-0 items-center gap-2 rounded-card border border-line px-3 py-2 text-body text-fg hover:border-fg3"
+        >
+          <GitPullRequest
+            size={16}
+            strokeWidth={1.5}
+            className="shrink-0 text-fg2"
+            aria-hidden="true"
+          />
+          <span className="shrink-0">{prLabel(pr.ref)}</span>
+          <span className="min-w-0 flex-1 truncate">{pr.title}</span>
+          {prStateKey(pr) ? (
+            <span className="shrink-0 text-fg2 text-meta" data-testid="ai-pr-state">
+              {t(prStateKey(pr) as MessageKey)}
+            </span>
+          ) : null}
+        </a>
+      ) : null}
+      {checks ? <CheckRows c={checks} /> : null}
+    </section>
+  ) : null;
+}
+
+/**
+ * 主のボタンの開き方（状態の言葉で既定の開き方。詳細パネルと広げた画面で同じ）。報告の項目は報告の開く先（URL）があるときだけ
+ */
+export function useAiPrimary(id: string, d: WorkItemDetail, head: AiHead) {
+  const opts = useQuery({
+    queryKey: ["open-options", id],
+    queryFn: () => unwrap<OpenOptions>(api.api.open.options.$get({ query: { workItemId: id } })),
+    staleTime: 30_000,
+  }).data?.options;
+  // 開いている自分の番（スヌーズ・明日へ・対応不要・完了は自分の番に効く）
+  const fu =
+    d.followUps.filter((f) => f.status === "open" || f.status === "snoozed").at(-1) ?? null;
+  const report = isReportItem(d.workItem);
+  const primary = () => {
+    if (report) void openTask({ workItemId: id, action: "report_url" });
+    else if (head.primaryPr && opts?.some((o) => o.action === "pr"))
+      void openTask({ workItemId: id, action: "pr" });
+    else if (fu) void openTask({ followUpId: fu.id });
+    else void openTask({ workItemId: id, ...(opts?.[0] ? { action: opts[0].action } : {}) });
+  };
+  return { opts, fu, primary };
 }
 
 /** 主のボタン（状態の言葉で既定の開き方）・他の開き方 ▾・⋯（スヌーズ・明日へ・対応不要・自分のタスクにする・完了・非表示） */
@@ -304,27 +368,14 @@ function Actions({
 }) {
   const { t } = useI18n();
   const label = useOpenLabel();
-  const opts = useQuery({
-    queryKey: ["open-options", id],
-    queryFn: () => unwrap<OpenOptions>(api.api.open.options.$get({ query: { workItemId: id } })),
-    staleTime: 30_000,
-  }).data?.options;
+  const { opts, fu, primary } = useAiPrimary(id, d, head);
   const [menu, setMenu] = useState<{ x: number; y: number; entries: MenuEntry[] } | null>(null);
   // スヌーズの「時刻を指定…」（Issue #4。帯の行の `s` と同じ入力。… のボタンに付けて開く）
   const [picking, setPicking] = useState<string | null>(null);
   const moreRef = useRef<HTMLElement | null>(null);
-  // 開いている自分の番（スヌーズ・明日へ・対応不要・完了は自分の番に効く）
-  const fu =
-    d.followUps.filter((f) => f.status === "open" || f.status === "snoozed").at(-1) ?? null;
   const at = (el: HTMLElement, alignRight = false) => {
     const r = el.getBoundingClientRect();
     return { x: alignRight ? r.right - 240 : r.left, y: r.bottom + 4 };
-  };
-  const primary = () => {
-    if (head.primaryPr && opts?.some((o) => o.action === "pr"))
-      void openTask({ workItemId: id, action: "pr" });
-    else if (fu) void openTask({ followUpId: fu.id });
-    else void openTask({ workItemId: id, ...(opts?.[0] ? { action: opts[0].action } : {}) });
   };
   const openEntries = (): MenuEntry[] =>
     (opts ?? []).map((o, i) => ({

@@ -33,6 +33,7 @@ import {
   toggleAskChoice,
   useAskDraft,
 } from "../lib/ask-expand.ts";
+import { getDetailOverlay } from "../lib/detail-expand.ts";
 import { isTextEntry } from "../lib/editable.ts";
 import { isImeKey } from "../lib/ime.ts";
 import { FigureFrame, figureCanvas } from "./FigureFrame.tsx";
@@ -109,7 +110,7 @@ export function AskStatus({
 }
 
 /** 他の浮いた部品（メニュー・パレット・確認）が開いているか（そのときの f は広げない） */
-function floating(): boolean {
+export function floating(): boolean {
   return document.querySelector('[role="dialog"],[role="menu"],[role="alertdialog"]') !== null;
 }
 
@@ -141,7 +142,11 @@ export function AskBody({
       if (isImeKey(e)) return;
       const c = ctx.current;
       const open = getAskOverlay();
-      if (c.layout === "panel" ? open !== null : open?.figure !== null) return;
+      // AI の作業の詳細を広げている間（ux-mvp 4.24）もパネルの節は受けない
+      if (
+        c.layout === "panel" ? open !== null || getDetailOverlay() !== null : open?.figure !== null
+      )
+        return;
       const a = askKeyAction(
         {
           key: e.key,

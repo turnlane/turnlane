@@ -68,8 +68,9 @@ describe("最後の返答の節", () => {
   test("パネル: 答えている間の問い（許可待ち以外）は「答える」の節が出すので、最後の返答は出さない", () => {
     const src = readFileSync(join(import.meta.dir, "../src/panel/AiPanel.tsx"), "utf8");
     expect(src).toMatch(
-      /answering && wait\?\.kind !== "permission" \? null : \(\s*<LastReplySection/,
+      /const replyHidden = m\.report \|\| \(answering && wait\?\.kind !== "permission"\);/,
     );
+    expect(src).toMatch(/\{replyHidden \? null : \(\s*<LastReplySection/);
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * E2E の実行（D-092）。`bun run e2e` が Web をビルドしてからこれを呼ぶ。
  *
- *   bun e2e/run.ts [--engine chromium|webkit] [--suite board-dnd|ime|events|focus|mouse|launch|actions|actions-scratch|ext|ext-none|panels|panel-resize|away|expired|answer|answer-grace|answer-lane|hook-answer|ask|onboarding|onboarding-app|onboarding-calendar-fail|boot|editing|demo|ai|palette|later]
+ *   bun e2e/run.ts [--engine chromium|webkit] [--suite board-dnd|ime|events|focus|mouse|launch|actions|actions-scratch|ext|ext-none|panels|panel-resize|away|expired|answer|answer-grace|answer-lane|hook-answer|detail-expand|detail-expand-wait|detail-expand-ask|ask|onboarding|onboarding-app|onboarding-calendar-fail|boot|editing|demo|ai|palette|later]
  *
  * 既定は全スイートを WebKit だけで走らせる（アプリの殻は WKWebView。D-196。スイートごとに新しい dev-board）。
  * Chromium は `--engine chromium` を指定したときだけ。
@@ -16,6 +16,11 @@ import { boardDnd } from "./board-dnd.e2e.ts";
 import { bootSuite } from "./boot.e2e.ts";
 import { dayListSuite } from "./day-list.e2e.ts";
 import { demoSuite } from "./demo.e2e.ts";
+import {
+  detailExpandAskSuite,
+  detailExpandSuite,
+  detailExpandWaitSuite,
+} from "./detail-expand.e2e.ts";
 import { editingSuite } from "./editing.e2e.ts";
 import { errorDoneSuite } from "./error-done.e2e.ts";
 import { eventsSuite } from "./events.e2e.ts";
@@ -68,6 +73,9 @@ const SUITES: Suite[] = [
   answerLaneSuite,
   hookAnswerSuite,
   instructSuite,
+  detailExpandSuite,
+  detailExpandWaitSuite,
+  detailExpandAskSuite,
   askSuite,
   onboardingSuite,
   onboardingAppSuite,

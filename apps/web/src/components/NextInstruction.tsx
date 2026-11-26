@@ -4,18 +4,23 @@
  * デーモンが最後の返答の応答（`instruct`）で返す。送れないときは理由を短い 1 行で出す。
  *
  * - 入力欄 1 つ（複数行。⌘⏎ で送る）と「送る · <届け先>」。文は送ったら消す（画面に残さない）
+ * - 書きかけの文は項目ごとの共有の下書き（lib/detail-expand.ts）: パネルと広げた画面（ux-mvp 4.24）で同じ文。送れなく
+ *   なっても（動き出した・待ちになった）消さず、また送れるようになったら出す。layout が full なら広げた画面の下に固定する形
+ *   （入力欄は 5 行から伸びる）
  * - 送った後は、その項目の次の取り込み（状態・最後の活動が変わる）まで「12:34 に送りました · 確認済み」の 1 行（web の状態だけ）
  */
 import type { InstructBlocked, InstructCheck } from "@turnlane/core/web";
 import { fmtClock } from "@turnlane/core/web";
-import { useState } from "react";
+import { type ChangeEvent, type KeyboardEvent, useEffect, useRef } from "react";
 import { useSentMark } from "../data/answer.ts";
 import { instructKey, sendInstruction } from "../data/last-reply.ts";
 import { openTask } from "../data/mutations.ts";
 import { useQueue } from "../data/queries.ts";
 import { type MessageKey, useI18n } from "../i18n/index.tsx";
+import { setDetailDraft, useDetailDraft } from "../lib/detail-expand.ts";
 import { isImeKey } from "../lib/ime.ts";
 import { openAnswer } from "./AnswerSection.tsx";
+import { AutoGrowTextarea } from "./AutoGrowTextarea.tsx";
 import { Button } from "./ui.tsx";
 
 /** 送れない理由 → 1 行の文 */
@@ -33,25 +38,55 @@ export function NextInstruction({
   workItemId,
   version,
   check,
+  layout = "panel",
 }: {
   workItemId: string;
   /** 項目の状態と最後の活動（送った印をこの値の間だけ出す） */
   version: string;
   check: InstructCheck;
+  /** panel: 詳細パネルの節の中。full: 広げた画面の下（ux-mvp 4.24） */
+  layout?: "panel" | "full";
 }) {
   const { t } = useI18n();
   const tz = useQueue().data?.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const markKey = instructKey(workItemId, version);
   const sent = useSentMark(markKey);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
+  const draft = useDetailDraft(workItemId);
+  const text = draft.instruct;
+  const busy = draft.instructBusy;
+  const setText = (instruct: string) => setDetailDraft(workItemId, { instruct });
+  // 広げた画面は開いたらすぐ書ける（開いた 1 回だけ。読んでいる間に送れるようになってもフォーカスを奪わない）
+  const area = useRef<HTMLTextAreaElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 開いた 1 回だけ
+  useEffect(() => {
+    if (layout === "full") area.current?.focus({ preventScroll: true });
+  }, []);
   if (!check.ok && check.reason === "off") return null;
+  const full = layout === "full";
   const send = async () => {
     if (busy || !text.trim()) return;
-    setBusy(true);
+    setDetailDraft(workItemId, { instructBusy: true });
     const r = await sendInstruction(workItemId, text, markKey);
-    setBusy(false);
-    if (r.ok) setText("");
+    setDetailDraft(
+      workItemId,
+      r.ok ? { instructBusy: false, instruct: "" } : { instructBusy: false },
+    );
+  };
+  const areaProps = {
+    value: text,
+    onChange: (e: ChangeEvent<HTMLTextAreaElement>) => setText(e.target.value),
+    onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => {
+      if (isImeKey(e)) return;
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        void send();
+      }
+    },
+    "aria-label": t("instruct.placeholder"),
+    placeholder: t("instruct.placeholder"),
+    maxLength: 4000,
+    style: { outline: "none" },
+    "data-testid": "ai-instruct-input",
   };
   return (
     <div className="flex flex-col gap-2" data-testid="ai-instruct">
@@ -65,24 +100,21 @@ export function NextInstruction({
       ) : null}
       {check.ok ? (
         <>
-          <textarea
-            rows={2}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (isImeKey(e)) return;
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-            aria-label={t("instruct.placeholder")}
-            placeholder={t("instruct.placeholder")}
-            maxLength={4000}
-            className="min-h-[52px] w-full min-w-0 resize-y rounded-control border border-line bg-bg px-2.5 py-1.5 text-body text-fg placeholder:text-fg3 focus:border-fg3"
-            style={{ outline: "none" }}
-            data-testid="ai-instruct-input"
-          />
+          {full ? (
+            <AutoGrowTextarea
+              {...areaProps}
+              ref={area}
+              minRows={5}
+              maxRows={14}
+              className="w-full min-w-0 resize-y rounded-control border border-line bg-bg px-3 py-2 text-body text-fg placeholder:text-fg3 focus:border-fg3"
+            />
+          ) : (
+            <textarea
+              {...areaProps}
+              rows={2}
+              className="min-h-[52px] w-full min-w-0 resize-y rounded-control border border-line bg-bg px-2.5 py-1.5 text-body text-fg placeholder:text-fg3 focus:border-fg3"
+            />
+          )}
           <div className="flex items-center gap-2">
             <span className="min-w-0 flex-1 text-[11px] text-fg3">
               {t(check.multiline ? "answer.hint" : "answer.hintFolded")}
