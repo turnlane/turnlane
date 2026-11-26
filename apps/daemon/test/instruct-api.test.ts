@@ -3,6 +3,7 @@
  * POST /api/work-items/:id/instruct。OS は偽物（起動した引数を記録する）。本文はすべて合成のダミー
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import type { LogFields, MetaOnlyLogger } from "@turnlane/collectors";
 import { putSetting } from "@turnlane/core";
@@ -271,6 +272,55 @@ describe("POST /api/work-items/:id/instruct（Issue #9）", () => {
     expect(r.confirmed).toBe(false);
     expect(r.message).toBe("送りましたが進んだか確認できません · Ghostty · main:1.0");
     expect(env.open.runs.some((a) => a.includes("select-pane"))).toBe(true);
+  });
+
+  test("入力欄のコマンド（`!` の <bash-input>・`/` の <command-name>）が記録に出ても confirmed。ほかのタグだけなら確かめられない", async () => {
+    // 合成の見本（公式の文書の形から作った。origin を書かない版でも数える）
+    const record = (uuid: string, content: string, extra: object = {}) => ({
+      type: "user",
+      uuid,
+      sessionId: SID,
+      timestamp: new Date(T0 + 21 * MIN).toISOString(),
+      isSidechain: false,
+      cwd: "/w/app",
+      message: { role: "user", content },
+      ...extra,
+    });
+    const cases: [string, object[], boolean][] = [
+      [
+        "!ls",
+        [
+          record("b1", "<bash-input>ls</bash-input>"),
+          record("b2", "<bash-stdout>(out)</bash-stdout><bash-stderr></bash-stderr>"),
+        ],
+        true,
+      ],
+      [
+        "/review",
+        [
+          record(
+            "c1",
+            "<command-message>review</command-message>\n<command-name>/review</command-name>",
+          ),
+          record("c2", "(expanded skill)", { isMeta: true }),
+        ],
+        true,
+      ],
+      ["/model", [record("m1", "<local-command-stdout>(out)</local-command-stdout>")], false],
+    ];
+    for (const [text, rows, want] of cases) {
+      const { wi, tr } = await setup();
+      const run = env.open.run.bind(env.open);
+      env.open.run = async (argv, opts) => {
+        const ok = await run(argv, opts);
+        if (argv.at(-1) === "Enter")
+          for (const r of rows) appendFileSync(tr.path, `${JSON.stringify(r)}\n`);
+        return ok;
+      };
+      const r = await answerer().instruct(wi, { text });
+      expect([text, r.confirmed]).toEqual([text, want]);
+      await env.cleanup();
+    }
   });
 
   test("HTTP: 送れなければ 409 と理由の言葉。入力の検証", async () => {

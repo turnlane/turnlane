@@ -127,6 +127,72 @@ describe("lastPromptMark", () => {
   });
 });
 
+describe("lastPromptMark: 入力欄から打ったコマンド（送った後の確かめ）", () => {
+  // 合成の見本。公式の文書と記録の形（`<command-name>`・`<bash-input>` のタグの user）から作った。origin の無い版も試す
+  const user = (uuid: string, content: unknown, extra: object = {}) => ({
+    type: "user",
+    uuid,
+    message: { role: "user", content },
+    ...extra,
+  });
+  const before = [human("u1"), assistant("end_turn"), turnDuration];
+  test.each([
+    ["`!` のコマンド（origin なし）", [user("b1", "<bash-input>ls</bash-input>")], "b1"],
+    [
+      "`!` のコマンドの後の出力は数えない（入力の方を返す）",
+      [
+        user("b1", "<bash-input>ls</bash-input>"),
+        user("b2", "<bash-stdout>(out)</bash-stdout><bash-stderr></bash-stderr>"),
+      ],
+      "b1",
+    ],
+    [
+      "`/` のコマンド（origin human。今の記録の形）",
+      [user("c1", "<command-name>/compact</command-name>", { origin: { kind: "human" } })],
+      "c1",
+    ],
+    [
+      "`/` のスキル（origin なし・command-message が先）と展開（isMeta）",
+      [
+        user(
+          "c1",
+          "<command-message>review</command-message>\n<command-name>/review</command-name>",
+        ),
+        user("c2", "(expanded)", { isMeta: true }),
+      ],
+      "c1",
+    ],
+    [
+      "isMeta の付いたコマンドの行も数える",
+      [user("c1", [{ type: "text", text: "<command-name>/x</command-name>" }], { isMeta: true })],
+      "c1",
+    ],
+    [
+      "コマンドの出力（local-command-stdout）だけは数えない",
+      [user("m1", "<local-command-stdout>(out)</local-command-stdout>")],
+      "u1",
+    ],
+    [
+      "task-notification のタグは数えない",
+      [user("t1", "<command-name>/x</command-name>", { origin: { kind: "task-notification" } })],
+      "u1",
+    ],
+    [
+      "サブエージェントは数えない",
+      [user("s1", "<bash-input>ls</bash-input>", { isSidechain: true })],
+      "u1",
+    ],
+  ] as const)("%s", (_name, after, want) => {
+    expect(lastPromptMark("claude_code", newestFirst([...before, ...after]))).toBe(want);
+  });
+
+  test("タグの無い origin なしの user（メモなど）は今までどおり数えない", () => {
+    expect(lastPromptMark("claude_code", newestFirst([...before, user("n1", "(note)")]))).toBe(
+      "u1",
+    );
+  });
+});
+
 describe("自動圧縮の要約（isCompactSummary）は指示ではない", () => {
   /** 実機で見た末尾の形（古い順）。本文はダミー */
   const compacted = [

@@ -195,9 +195,26 @@ export function codexTurnEnd(records: readonly unknown[]): "ended" | "running" |
   return "unknown";
 }
 
+/** Claude Code が入力欄のコマンドを書く user レコードの頭（`/` のコマンド・スキルと、`!` のシェルのコマンド） */
+const TYPED_COMMAND = /^\s*<(command-name|command-message|bash-input)>/;
+
+/** 入力欄から打ったコマンドの user レコードか（`<command-name>`・`<bash-input>` などのタグで始まる。本文は返さない） */
+function typedCommand(r: Rec): boolean {
+  const kind = rec(r.origin).kind;
+  if (kind !== undefined && kind !== "human") return false;
+  if (r.isCompactSummary === true) return false;
+  const content = rec(r.message).content;
+  const first = Array.isArray(content)
+    ? rec(content.find((c) => rec(c).type === "text")).text
+    : content;
+  return typeof first === "string" && TYPED_COMMAND.test(first);
+}
+
 /**
- * 最後の人の指示の目印（送った後に記録へ新しい指示が現れたかを比べる）。Claude Code は人の指示の user レコードの uuid
- * （無ければ promptId）、Codex は最後の task_started の turn_id。本文は返さない
+ * 最後の人の指示の目印（送った後に記録へ新しい指示が現れたかを比べる。この確かめだけが使う）。Claude Code は人の指示の
+ * user レコードの uuid（無ければ promptId）、Codex は最後の task_started の turn_id。本文は返さない。
+ * Claude Code の入力欄から打った `/` のコマンド（`<command-name>`）と `!` のシェルのコマンド（`<bash-input>`）も、
+ * origin や isMeta の付き方によらず指示として数える（送った文が届いたかの判定のため。件名・集計・最後の返答の読み方は変えない）
  */
 export function lastPromptMark(tool: string, records: readonly unknown[]): string | null {
   for (const r0 of records) {
@@ -208,8 +225,9 @@ export function lastPromptMark(tool: string, records: readonly unknown[]): strin
         return p.turn_id;
       continue;
     }
-    if (r.type !== "user" || r.isMeta === true || r.isSidechain === true) continue;
-    if (rec(r.origin).kind !== "human") continue;
+    if (r.type !== "user" || r.isSidechain === true) continue;
+    const prompt = r.isMeta !== true && rec(r.origin).kind === "human";
+    if (!prompt && !typedCommand(r)) continue;
     if (typeof r.uuid === "string") return r.uuid;
     if (typeof r.promptId === "string") return r.promptId;
   }
