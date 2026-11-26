@@ -149,7 +149,9 @@ export class TerminalCloser {
     }
     if (found.length !== 1) return null;
     const f = found[0] as (typeof found)[number];
-    const live = await locateLive(f.pid, this.o.open);
+    const live = await locateLive(f.pid, this.o.open, {
+      orcaApp: () => this.o.orcaApp?.()?.path ?? null,
+    });
     const parent = await this.#ps(f.ppid);
     const shellPid =
       parent && basename(parent.comm) !== "tmux" && parent.tty === f.tty ? f.ppid : null;
@@ -180,7 +182,7 @@ export class TerminalCloser {
   async #delivery(r: FinishLaunchRow, w: RunWhere): Promise<Delivery> {
     const live = w.live;
     let orca: Parameters<typeof resolveDelivery>[1];
-    if (live.host && !live.tmux && /\/Orca\.app$/.test(live.host)) {
+    if (live.host && !live.tmux && hostTerminal(live.host).kind === "orca") {
       const app = this.o.orcaApp?.() ?? { id: "orca", name: "Orca", path: live.host };
       const rows = parseOrcaTerminals((await this.o.open.capture?.(orcaList(app))) ?? null);
       const ext = r.session_id

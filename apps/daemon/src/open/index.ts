@@ -30,8 +30,8 @@ import {
   type FoundApp,
   selectedApp,
 } from "./apps.ts";
-import { ghosttyMarker, planLiveFocus, withTab } from "./focus.ts";
-import { type LiveLocation, locateLive } from "./locate.ts";
+import { ghosttyMarker, hostTerminal, planLiveFocus, withTab } from "./focus.ts";
+import { type LiveLocation, locateLive, orcaHost } from "./locate.ts";
 import { type OrcaPick, orcaList, parseOrcaTerminals, pickOrcaTerminal, planOrca } from "./orca.ts";
 import type { OpenSystem } from "./system.ts";
 import { loadTarget, type OpenTargetInfo, resumeCommand } from "./target.ts";
@@ -337,12 +337,21 @@ export class Opener {
   }
 
   #ctx() {
-    return { home: this.o.home, hostApp: (pid: number) => this.o.sys.hostApp(pid) };
+    return {
+      home: this.o.home,
+      hostApp: (pid: number) =>
+        orcaHost(this.o.sys.hostApp(pid), () => this.orcaApp()?.path ?? null),
+    };
   }
 
   /** 入っている Orca（D-122。設定の端末が Orca でなくても、Orca の中のセッションのタブを選ぶのに使う） */
   orcaApp(): FoundApp | null {
     return this.#finder.installed("terminal").find((a) => a.id === "orca") ?? null;
+  }
+
+  /** 動いているセッションの居場所（Orca の terminal-host はインストール済みの Orca.app に置き換える。locate.ts の orcaHost） */
+  locate(pid: number): Promise<LiveLocation> {
+    return locateLive(pid, this.o.sys, { orcaApp: () => this.orcaApp()?.path ?? null });
   }
 
   /**
@@ -353,7 +362,7 @@ export class Opener {
     live: LiveLocation,
     s: { termHandle?: string | null; cwd: string | null },
   ): Promise<{ app: FoundApp; pick: OrcaPick; writable: boolean } | null | undefined> {
-    if (!live.host || !/\/Orca\.app$/.test(live.host)) return undefined;
+    if (!live.host || hostTerminal(live.host).kind !== "orca") return undefined;
     const app = this.orcaApp() ?? { id: "orca", name: "Orca", path: live.host };
     const rows = parseOrcaTerminals((await this.o.sys.capture?.(orcaList(app))) ?? null);
     const pick = pickOrcaTerminal(rows, { handle: s.termHandle ?? null, cwd: s.cwd });
@@ -407,7 +416,7 @@ export class Opener {
     const apps = this.#apps();
     // 動いているセッション: プロセスから tty・tmux のペイン・端末のアプリを調べてから組み立てる
     const pid = action === "session" ? (t.session?.livePid ?? null) : null;
-    const live = pid !== null ? await locateLive(pid, this.o.sys) : null;
+    const live = pid !== null ? await this.locate(pid) : null;
     const orca = live && t.session ? await this.orcaFor(live, t.session) : undefined;
     const marker = ghosttyMarker();
     const plan = planOpen(action, t, apps, {

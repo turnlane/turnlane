@@ -287,6 +287,41 @@ describe("既定の開き先（⏎）と o のメニュー", () => {
     expect(s.body.outcome).toBe("typed");
   });
 
+  test("動いているセッション: Orca の terminal-host（アプリ本体と別のプロセス）の端末も Orca のタブに着地する", async () => {
+    const { call, fu } = await setup({ apps: ["/Applications/Orca.app"] });
+    env.sqlite.run(
+      "UPDATE ai_session SET live_status = 'idle', live_pid = 4242, live_checked_at = ?",
+      [T0 + 20_000],
+    );
+    env.open.hosts.set(
+      4242,
+      "/Users/someone/Library/Application Support/orca/daemon-host/macos/terminal-host-0123abcd/app.noindex/Orca Helper.app",
+    );
+    const cli = [
+      "/usr/bin/env",
+      "ELECTRON_RUN_AS_NODE=1",
+      "/Applications/Orca.app/Contents/MacOS/Orca",
+      "/Applications/Orca.app/Contents/Resources/app.asar.unpacked/out/cli/index.js",
+    ];
+    const handle = "term_0a1b2c3d-0000-4000-8000-000000000001";
+    env.open.outputs.set(
+      [...cli, "terminal", "list", "--json"].join(" "),
+      JSON.stringify({
+        ok: true,
+        result: {
+          terminals: [{ handle, worktreePath: "/w/app", connected: true, writable: true }],
+        },
+      }),
+    );
+    const r = await call<OpenResult>("POST", "/api/open", { followUpId: fu });
+    expect(r.body).toMatchObject({ outcome: "focused", app: "Orca" });
+    // 前に出すのはインストール済みの Orca.app（terminal-host の中の .app ではない）
+    expect(env.open.runs).toEqual([
+      [...cli, "terminal", "switch", `--terminal=${handle}`, "--json"],
+      [OPEN, "-a", "/Applications/Orca.app"],
+    ]);
+  });
+
   test("動いているセッション: tty でそのタブに着地し、着地を言葉で返す（D-214 (4)）", async () => {
     const { call, fu } = await setup({
       apps: ["/Applications/Ghostty.app", "/Applications/iTerm.app"],

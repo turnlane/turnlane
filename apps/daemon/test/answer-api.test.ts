@@ -39,7 +39,12 @@ afterEach(async () => {
 
 const ps = (pid: number) => `/bin/ps -o ppid=,tty=,comm= -p ${pid}`;
 
-type Where = "tmux" | "iterm" | "terminal" | "ghostty" | "warp" | "orca";
+type Where = "tmux" | "iterm" | "terminal" | "ghostty" | "warp" | "orca" | "orca_host";
+
+/** Orca がアプリ本体と別のプロセスで動かす端末（作り物の版。親は launchd。中に別の名前の .app を持つ） */
+const ORCA_TERMINAL_HOST =
+  "/Users/someone/Library/Application Support/orca/daemon-host/macos/terminal-host-0123abcd/app.noindex/Orca Helper.app/Contents/MacOS/Orca Helper";
+const isOrca = (w: Where) => w === "orca" || w === "orca_host";
 
 /** 返答待ち（AI の問い）・許可待ち・回答待ちのどれか 1 件と、その端末の居場所 */
 async function setup(o: {
@@ -48,6 +53,8 @@ async function setup(o: {
   where: Where;
   /** 今の時刻（止まってからの分。既定 19 分 = 猶予の後） */
   afterMin?: number;
+  /** Orca の端末に書き込めるか（既定 true） */
+  writable?: boolean;
 }) {
   env = makeAiEnv({ now: T0 });
   putSetting(env.mutate, "ui.language", "ja");
@@ -96,7 +103,7 @@ async function setup(o: {
         config_root: root,
         hook_event_name: name,
         session_id: sid,
-        ...(o.where === "orca" ? { term: HANDLE } : {}),
+        ...(isOrca(o.where) ? { term: HANDLE } : {}),
         ...extra,
       }),
     );
@@ -143,20 +150,25 @@ async function setup(o: {
     env.open.outputs.set(ps(4900), "1 ?? /Applications/Ghostty.app/Contents/MacOS/ghostty");
   } else {
     env.open.outputs.set(ps(4000), "3900 ttys007 -zsh");
-    env.open.outputs.set(
-      ps(3900),
-      o.where === "iterm"
-        ? "1 ?? /Applications/iTerm.app/Contents/MacOS/iTerm2"
-        : o.where === "terminal"
-          ? "1 ?? /System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal"
-          : o.where === "orca"
-            ? "1 ?? /Applications/Orca.app/Contents/MacOS/Orca"
-            : o.where === "warp"
-              ? "1 ?? /Applications/Warp.app/Contents/MacOS/stable"
-              : "1 ?? /Applications/Ghostty.app/Contents/MacOS/ghostty",
-    );
+    // Orca の terminal-host: claude → シェル → login → terminal-host（Orca.app の外）
+    if (o.where === "orca_host") {
+      env.open.outputs.set(ps(3900), "3800 ttys007 /usr/bin/login");
+      env.open.outputs.set(ps(3800), `1 ?? ${ORCA_TERMINAL_HOST}`);
+    } else
+      env.open.outputs.set(
+        ps(3900),
+        o.where === "iterm"
+          ? "1 ?? /Applications/iTerm.app/Contents/MacOS/iTerm2"
+          : o.where === "terminal"
+            ? "1 ?? /System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal"
+            : o.where === "orca"
+              ? "1 ?? /Applications/Orca.app/Contents/MacOS/Orca"
+              : o.where === "warp"
+                ? "1 ?? /Applications/Warp.app/Contents/MacOS/stable"
+                : "1 ?? /Applications/Ghostty.app/Contents/MacOS/ghostty",
+      );
   }
-  if (o.where === "orca")
+  if (isOrca(o.where))
     env.open.outputs.set(
       [...orcaCli(ORCA_APP), "terminal", "list", "--json"].join(" "),
       JSON.stringify({
@@ -170,7 +182,7 @@ async function setup(o: {
               title: SENTINEL,
               preview: SENTINEL,
               connected: true,
-              writable: true,
+              writable: o.writable ?? true,
             },
           ],
         },
@@ -310,6 +322,25 @@ describe("GET /api/work-items/:id/wait（D-238）", () => {
     // 問いの本文は応答に入る（表示の瞬間）が、Orca の画面の中身（preview・title）は入らない
     const raw = JSON.stringify({ ...w.body, question: undefined });
     expect(raw).not.toContain(SENTINEL);
+  });
+
+  test("Orca の terminal-host（アプリ本体と別のプロセス）の端末も Orca。書き込めれば orca、書き込めなければ not_found", async () => {
+    const { call, wi } = await setup({ wait: "question", where: "orca_host" });
+    const w = await call<WaitResponse>("GET", `/api/work-items/${wi}/wait`);
+    expect(w.body.delivery).toMatchObject({
+      deliverable: true,
+      via: "orca",
+      terminal: "Orca",
+      landing: "Orca · タブ",
+    });
+    await env.cleanup();
+    const ro = await setup({ wait: "question", where: "orca_host", writable: false });
+    const w2 = await ro.call<WaitResponse>("GET", `/api/work-items/${ro.wi}/wait`);
+    expect(w2.body.delivery).toMatchObject({
+      deliverable: false,
+      terminal: "Orca",
+      reason: "not_found",
+    });
   });
 });
 

@@ -42,7 +42,7 @@ export interface OpenSystem {
   run(argv: readonly string[], o?: RunOptions): Promise<boolean>;
   /** run と同じで、失敗の理由（標準エラー出力・打ち切り）も返す。無ければ run の結果だけで判断する */
   runDetail?(argv: readonly string[], o?: RunOptions): Promise<RunDetail>;
-  /** プロセスの祖先をたどって最初に見つかった（外側の）`.app` のパス。無ければ null（tmux の中など） */
+  /** プロセスの祖先をたどって最初に見つかった（外側の）`.app` か Orca の terminal-host のパス（hostOf）。無ければ null（tmux の中など） */
   hostApp(pid: number): string | null;
   /** `.app` の bundle ID（Info.plist の CFBundleIdentifier）。読めなければ null */
   bundleId(appPath: string): string | null;
@@ -77,6 +77,23 @@ export function parseWorktreeFor(out: string, branch: string): string | null {
 export function outerApp(execPath: string): string | null {
   const m = /^(\/.*?\.app)(?:\/|$)/.exec(execPath);
   return m ? (m[1] as string) : null;
+}
+
+/**
+ * Orca が端末をアプリ本体と別のプロセスで動かす形（`…/Application Support/orca/daemon-host/<OS>/terminal-host-<版>/…`。
+ * 親は launchd で、中に別の名前の `.app` を持つことがある）。版ごとに付く部分には依存しない。
+ * ここに当たる居場所は Orca の中の端末として扱い、端末のアプリをインストール済みの Orca.app に置き換える（locate.ts の orcaHost）
+ */
+const ORCA_TERMINAL_HOST =
+  /\/Application Support\/orca\/daemon-host\/[^/]+\/terminal-host-[^/]+(?:\/|$)/i;
+
+export function isOrcaTerminalHost(path: string): boolean {
+  return ORCA_TERMINAL_HOST.test(path);
+}
+
+/** 祖先のプロセスの実行ファイル → 端末のアプリ（外側の `.app`、または Orca の terminal-host）。どちらでもなければ null */
+export function hostOf(execPath: string): string | null {
+  return outerApp(execPath) ?? (isOrcaTerminalHost(execPath) ? execPath : null);
 }
 
 /** `ps -o ppid=,comm=` の1行 → [ppid, comm] */
@@ -210,7 +227,7 @@ export const systemOpen: OpenSystem = {
       });
       const parsed = parsePsLine(r.stdout.toString().trim());
       if (!parsed) return null;
-      const app = outerApp(parsed[1]);
+      const app = hostOf(parsed[1]);
       if (app) return app;
       cur = parsed[0];
     }

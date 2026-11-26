@@ -2,7 +2,8 @@
  * 動いているセッションがどの端末のどのタブ（ペイン）にいるかを、プロセスから調べる（D-214 (4)。desktop-shell.md 4.4）。
  *
  * 1. セッションのプロセスの tty（`ps -o tty=`。`/dev/ttysNNN`）
- * 2. 祖先をたどり、最初に見つかった `.app`（端末のアプリ）か tmux のサーバ
+ * 2. 祖先をたどり、最初に見つかった `.app`（端末のアプリ）か tmux のサーバ。Orca がアプリ本体と別のプロセス（terminal-host）で
+ *    動かす端末は、端末のアプリをインストール済みの Orca.app に置き換える（orcaHost。見つからなければ分からない扱い）
  * 3. tmux の中なら、`tmux list-panes -a` で tty が一致するペインを探し、そのセッションにつながっているクライアント
  *    （`tmux list-clients`）の tty とプロセスから、クライアントを表示している端末のアプリをたどる
  *
@@ -12,7 +13,7 @@
  * どれも引数の配列で起動し、シェルを通さない。調べられなければ null の項目を返し、呼び出し側がアプリを前に出すだけに落とす。
  */
 import { basename, isAbsolute } from "node:path";
-import { outerApp } from "./system.ts";
+import { hostOf, isOrcaTerminalHost } from "./system.ts";
 
 /** tty として受け付ける形（擬似端末のスレーブだけ） */
 export const TTY = /^\/dev\/ttys\d+$/;
@@ -137,9 +138,35 @@ export function tmuxBase(p: Pick<TmuxPane, "bin" | "socket">): string[] {
 const TMUX_FALLBACK = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"];
 
 /**
+ * 端末のアプリのパス → 開く・送る先のアプリ。Orca の terminal-host（system.ts の isOrcaTerminalHost）なら、インストール済みの
+ * Orca.app（無ければ null）。ほかはそのまま
+ */
+export function orcaHost(host: string | null, orcaApp: () => string | null): string | null {
+  return host && isOrcaTerminalHost(host) ? orcaApp() : host;
+}
+
+export interface LocateOptions {
+  /** インストール済みの Orca.app のパス（Orca の terminal-host の置き換え先。無ければ null） */
+  orcaApp?: () => string | null;
+}
+
+/**
  * pid のセッションの居場所を調べる。capture が無い・ps が読めないときは hostApp だけ（tty なし）に落とす
  */
 export async function locateLive(
+  pid: number,
+  sys: {
+    capture?: Capture;
+    hostApp(pid: number): string | null;
+    exists(path: string): boolean;
+  },
+  o: LocateOptions = {},
+): Promise<LiveLocation> {
+  const r = await locateRaw(pid, sys);
+  return { ...r, host: orcaHost(r.host, o.orcaApp ?? (() => null)) };
+}
+
+async function locateRaw(
   pid: number,
   sys: {
     capture?: Capture;
@@ -165,7 +192,7 @@ export async function locateLive(
       const row = await ps(cur);
       if (!row) return i === 0 ? null : { tty, host: null, tmux: null };
       if (i === 0) tty = row.tty;
-      const app = outerApp(row.comm);
+      const app = hostOf(row.comm);
       if (app) return { tty, host: app, tmux: null };
       if (i > 0 && basename(row.comm) === "tmux")
         return { tty, host: null, tmux: { pid: cur, comm: row.comm } };

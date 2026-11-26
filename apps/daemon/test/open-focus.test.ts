@@ -24,6 +24,7 @@ import {
   pickClient,
   tmuxSocketArgs,
 } from "../src/open/locate.ts";
+import { hostOf, isOrcaTerminalHost } from "../src/open/system.ts";
 import { FakeOpenSystem } from "./helpers/open-system.ts";
 
 const OPEN = "/usr/bin/open";
@@ -161,6 +162,46 @@ describe("locateLive", () => {
         switchClient: false,
       },
     });
+  });
+
+  test("Orca の terminal-host（アプリ本体と別のプロセス）: インストール済みの Orca.app に置き換える。版の部分に依存しない", async () => {
+    const base = "/Users/someone/Library/Application Support/orca/daemon-host/macos";
+    // 中に別の名前の .app を持つ形と、terminal-host そのものが実行ファイルの形
+    for (const exe of [
+      `${base}/terminal-host-0123abcd/app.noindex/Orca Helper.app/Contents/MacOS/Orca Helper`,
+      `${base}/terminal-host-ffff9999`,
+    ]) {
+      const sys = new FakeOpenSystem();
+      sys.outputs.set(ps(900), "800 ttys004 claude");
+      sys.outputs.set(ps(800), "700 ttys004 -/bin/zsh");
+      sys.outputs.set(ps(700), "600 ttys004 /usr/bin/login");
+      sys.outputs.set(ps(600), `1 ?? ${exe}`);
+      expect(await locateLive(900, sys, { orcaApp: () => "/Applications/Orca.app" })).toEqual({
+        tty: "/dev/ttys004",
+        host: "/Applications/Orca.app",
+        tmux: null,
+      });
+      // Orca.app が見つからなければ端末のアプリは分からない（中の .app を前に出さない）
+      expect((await locateLive(900, sys)).host).toBeNull();
+    }
+    // hostApp だけのとき（ps が読めない）も同じ
+    const sys = new FakeOpenSystem();
+    sys.hosts.set(900, `${base}/terminal-host-0123abcd`);
+    expect((await locateLive(900, sys, { orcaApp: () => "/Applications/Orca.app" })).host).toBe(
+      "/Applications/Orca.app",
+    );
+  });
+
+  test("terminal-host の判定: orca の daemon-host の下だけ", () => {
+    const base = "/Users/someone/Library/Application Support/orca/daemon-host/macos";
+    expect(isOrcaTerminalHost(`${base}/terminal-host-0123abcd`)).toBe(true);
+    expect(isOrcaTerminalHost(`${base}/terminal-host-0123abcd/app.noindex/X.app`)).toBe(true);
+    expect(isOrcaTerminalHost("/Applications/Orca.app")).toBe(false);
+    expect(
+      isOrcaTerminalHost("/Users/someone/Library/Application Support/other/terminal-host-1"),
+    ).toBe(false);
+    expect(hostOf("/Applications/Orca.app/Contents/MacOS/Orca")).toBe("/Applications/Orca.app");
+    expect(hostOf("/usr/bin/login")).toBeNull();
   });
 
   test("ps が読めなければ hostApp だけ（tty なし）", async () => {

@@ -46,7 +46,6 @@ import { permissionToolOf } from "../glance/index.ts";
 import { ghosttyMarker, hostTerminal } from "../open/focus.ts";
 import { ghosttyScriptable, noteGhosttyUnscriptable } from "../open/ghostty.ts";
 import { type Opener, runPrep } from "../open/index.ts";
-import { locateLive } from "../open/locate.ts";
 import type { OpenSystem } from "../open/system.ts";
 import { loadTarget } from "../open/target.ts";
 import {
@@ -118,7 +117,7 @@ export class Answerer {
     const s = t.session;
     if (!s?.livePid)
       return { d: { ok: false, app: null, reason: "not_live" }, tool: s?.tool ?? null };
-    const live = await locateLive(s.livePid, this.o.sys);
+    const live = await this.o.opener.locate(s.livePid);
     const orca = await this.o.opener.orcaFor(live, s);
     // Ghostty（tmux の外）: AppleScript が使えるか（版と設定。Apple Event は送らない）と、目印の後に戻す cwd（D-244）
     const ghostty =
