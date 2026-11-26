@@ -13,6 +13,8 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -123,6 +125,15 @@ try {
   cpSync(join(FX, "codex/0.147.x/desktop-guardian-aborted"), join(home, ".codex"), {
     recursive: true,
   });
+  // 写した先の更新日時を今にする。cpSync は元の更新日時のまま写すので、チェックアウトから
+  // 日が経つと最初の取り込みの範囲（直近7日、D-181）の外に出て読まれない
+  const now = new Date();
+  for (const dir of [join(home, ".claude/projects"), join(home, ".codex")]) {
+    for (const rel of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
+      const p = join(dir, rel);
+      if (statSync(p).isFile()) utimesSync(p, now, now);
+    }
+  }
   // hooks を入れる一時の設定ディレクトリ（CLAUDE_CONFIG_DIR 相当）
   const hooksDir = join(home, ".claude-hooks");
   const sid = "22222222-0000-4000-8000-000000000001";
