@@ -19,19 +19,74 @@ const CX = "Stock display check";
 
 const shots = () => process.env.TURNLANE_E2E_SHOTS;
 
-/** 明るい・暗いで撮る（1440 × 900）。撮った後は明るいに戻す */
+/**
+ * 明るい・暗い × 広い（1440）・狭い（960）で撮る。撮った後は明るい・1440 に戻す（狭くすると位置が動くので、
+ * 撮る前の位置に戻してから撮る）
+ */
 async function shoot(page: Page, name: string) {
   const dir = shots();
   if (!dir) return;
+  const sc = page.getByTestId("detail-overlay-scroll");
+  const top = await sc.evaluate((el) => el.scrollTop);
   for (const theme of ["light", "dark"] as const) {
     await page.evaluate((x) => {
       document.documentElement.dataset.theme = x;
     }, theme);
-    await page.waitForTimeout(250);
-    await page.screenshot({ path: join(dir, `transcript-${name}-${theme}.png`) });
+    for (const w of [1440, 960]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.waitForTimeout(250);
+      if (w === 1440) await sc.evaluate((el, y) => el.scrollTo(0, y), top);
+      await page.waitForTimeout(50);
+      await page.screenshot({ path: join(dir, `transcript-${name}-${theme}-${w}.png`) });
+    }
   }
   await page.evaluate(() => {
     document.documentElement.dataset.theme = "light";
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(250);
+  await sc.evaluate((el, y) => el.scrollTo(0, y), top);
+  await page.waitForTimeout(100);
+}
+
+/** 自分の指示の箱と AI の文の並び方（右寄せ・幅・はみ出し・面）。狭い幅でも同じ形か */
+async function bubbleShape(overlay: Locator) {
+  return overlay.getByTestId("detail-overlay-main").evaluate((main) => {
+    const col = main.getBoundingClientRect();
+    const users = [
+      ...main.querySelectorAll<HTMLElement>(
+        '[data-testid="talk-entry"][data-role="user"] [data-testid="talk-text"]',
+      ),
+    ];
+    const ais = [
+      ...main.querySelectorAll<HTMLElement>(
+        '[data-testid="talk-entry"][data-role="assistant"] [data-testid="talk-text"]',
+      ),
+    ];
+    const rightAligned = users.every(
+      (u) => Math.abs(u.getBoundingClientRect().right - col.right) <= 1,
+    );
+    const capped = users.every((u) => u.getBoundingClientRect().width <= col.width * 0.75 + 1);
+    const fits = users.every((u) => u.scrollWidth <= u.clientWidth + 1);
+    const widths = users.map((u) => u.getBoundingClientRect().width);
+    const aiFull = ais.every(
+      (a) =>
+        Math.abs(a.getBoundingClientRect().left - col.left) <= 1 &&
+        Math.abs(a.getBoundingClientRect().width - col.width) <= 1,
+    );
+    const aiPlain = ais.every((a) => {
+      const cs = getComputedStyle(a);
+      return cs.backgroundColor === "rgba(0, 0, 0, 0)" && cs.borderTopWidth === "0px";
+    });
+    return {
+      n: users.length,
+      rightAligned,
+      capped,
+      fits,
+      fitContent: widths.length > 1 && Math.min(...widths) < Math.max(...widths) - 40,
+      aiFull,
+      aiPlain,
+    };
   });
 }
 
@@ -125,6 +180,43 @@ async function run(t: Ctx) {
     "your messages have a faint surface; the AI's do not",
     userBg !== aiBg,
     `${userBg} / ${aiBg}`,
+  );
+  for (const w of [1440, 960]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    await page.waitForTimeout(250);
+    const b = await bubbleShape(overlay);
+    t.check(
+      `${w}px: your messages are right-aligned boxes, as wide as their text up to 75% of the column`,
+      b.n > 0 && b.rightAligned && b.capped && b.fitContent,
+      JSON.stringify(b),
+    );
+    t.check(`${w}px: long URLs and code blocks stay inside the box`, b.fits, JSON.stringify(b));
+    t.check(
+      `${w}px: the AI's messages run the full column with no surface or border`,
+      b.aiFull && b.aiPlain,
+      JSON.stringify(b),
+    );
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(250);
+  const replyBg = await reply.evaluate((el) => getComputedStyle(el).backgroundColor);
+  t.check(
+    "the last reply at the bottom is plain text like the AI's other messages",
+    replyBg === aiBg,
+    `${replyBg} / ${aiBg}`,
+  );
+  const spacing = await entries.evaluateAll((els) =>
+    els.slice(1).map((e) => ({
+      s: (e as HTMLElement).dataset.spacing,
+      m: Number.parseFloat(getComputedStyle(e).marginTop),
+    })),
+  );
+  const same = spacing.filter((x) => x.s === "same").map((x) => x.m);
+  const turn = spacing.filter((x) => x.s === "turn").map((x) => x.m);
+  t.check(
+    "messages from the same speaker sit closer than a change of speaker",
+    same.length > 0 && turn.length > 0 && Math.max(...same) < Math.min(...turn),
+    `${same[0]} / ${turn[0]}`,
   );
   const select = await overlay
     .getByTestId("talk-text")

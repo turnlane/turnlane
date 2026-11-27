@@ -146,6 +146,15 @@ async function runInstruct(t: Ctx) {
     .getByTestId("ai-last-reply-text")
     .evaluate((el) => Number.parseFloat(getComputedStyle(el.querySelector("p") ?? el).fontSize));
   t.check("the reply text is not smaller than in the panel", fs >= pfs, `${fs} / ${pfs}`);
+  const [fullBg, panelBg] = await Promise.all([
+    reply.evaluate((el) => getComputedStyle(el).backgroundColor),
+    panel.getByTestId("ai-last-reply-text").evaluate((el) => getComputedStyle(el).backgroundColor),
+  ]);
+  t.check(
+    "expanded, the last reply is plain text; the narrow panel keeps its surface",
+    fullBg === "rgba(0, 0, 0, 0)" && panelBg !== "rgba(0, 0, 0, 0)",
+    `${fullBg} / ${panelBg}`,
+  );
   t.check(
     "the input is pinned under the scrolling body",
     !!footer &&
@@ -281,6 +290,19 @@ async function runWait(t: Ctx) {
   await q.waitFor({ timeout: 10000 }).catch(() => {});
   const qt = (await q.count()) > 0 ? await q.innerText() : "";
   t.check("the body shows the full question", qt.includes("What should I do?"), qt);
+  const qStyle = await q.evaluate((el) => {
+    const line = el.closest<HTMLElement>('[data-testid="detail-overlay-question"]');
+    return {
+      bg: getComputedStyle(el).backgroundColor,
+      line: line ? getComputedStyle(line).borderLeftWidth : "",
+      lineColor: line ? getComputedStyle(line).borderLeftColor : "",
+    };
+  });
+  t.check(
+    "the question is plain text (no surface) with a thin status line on the left",
+    qStyle.bg === "rgba(0, 0, 0, 0)" && qStyle.line === "2px",
+    JSON.stringify(qStyle),
+  );
   const main = await overlay.getByTestId("detail-overlay-main").boundingBox();
   const qb = await q.boundingBox();
   t.check("the question is in the scrolling body", !!main && !!qb && qb.y >= main.y - 1);

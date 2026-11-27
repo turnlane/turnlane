@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import type { TranscriptEntry } from "@turnlane/core/web";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { TranscriptList, talkTailKey } from "../src/components/Transcript.tsx";
+import { TranscriptList, talkLastRole, talkTailKey } from "../src/components/Transcript.tsx";
 import type { TalkView } from "../src/data/transcript.ts";
 import { I18nProvider } from "../src/i18n/index.tsx";
 import {
@@ -23,6 +23,7 @@ import {
   TALK_PAD,
   type TalkRange,
   talkNote,
+  talkSpacing,
   talkTime,
   toolNames,
 } from "../src/lib/transcript.ts";
@@ -200,7 +201,7 @@ function html(
 }
 
 describe("一覧の描き方", () => {
-  test("発言者と時刻（読み上げの名前にも）、自分の指示は薄い面、ツールは畳んだ 1 行、Markdown、最後の返答は出さない", () => {
+  test("発言者と時刻（読み上げの名前にも）、自分の指示は右寄せの箱、ツールは畳んだ 1 行、Markdown、最後の返答は出さない", () => {
     const r: TalkRange = {
       sessionId: "s1",
       hasBefore: false,
@@ -216,6 +217,7 @@ describe("一覧の描き方", () => {
     expect(out).toContain('aria-label="AI · 10:01"');
     expect(out).toContain("<strong>直して</strong>");
     expect(out).toMatch(/data-role="user"[\s\S]*?bg-sunken/);
+    expect(out).toMatch(/class="[^"]*items-end[^"]*"[^>]*data-role="user"/);
     expect(out).toContain("ツール 3 回");
     expect(out).toContain("Read ×2, Edit");
     expect(out).not.toContain("最後の返答）");
@@ -225,6 +227,56 @@ describe("一覧の描き方", () => {
     expect(en).toContain('aria-label="You · 10:00"');
     expect(en).toContain("3 tool calls");
     expect(en).toContain("Start of the conversation");
+  });
+
+  test("チャットの形: 自分の指示は右寄せで中身に合わせた幅（列の 75% まで）、頭は時刻だけ。AI の文は面も枠も無い", () => {
+    const r: TalkRange = {
+      sessionId: "s1",
+      hasBefore: false,
+      entries: [
+        e(0, "user", { text: "短い指示" }),
+        e(1, "assistant", { text: "AI の文" }),
+        e(2, "user", { text: "次" }),
+      ],
+    };
+    const out = html(view({ range: r }), "ja", { replyOk: false, questionShown: false });
+    const user = /<article[^>]*data-role="user"[\s\S]*?<\/article>/.exec(out)?.[0] ?? "";
+    const ai = /<article[^>]*data-role="assistant"[\s\S]*?<\/article>/.exec(out)?.[0] ?? "";
+    expect(user).toContain("max-w-[75%]");
+    expect(user).toMatch(/rounded-\[1[4-6]px\]/);
+    expect(user).toContain("[overflow-wrap:anywhere]");
+    // 名前は見出しに出さず読み上げのラベルに残す
+    expect(user).toContain('aria-label="自分 · 10:00"');
+    expect(user).not.toContain(">自分<");
+    expect(user).toContain(">10:00<");
+    expect(ai).toContain(">AI<");
+    expect(ai).not.toContain("bg-sunken");
+    expect(ai).not.toMatch(/\bborder\b/);
+    expect(ai).not.toContain("rounded");
+  });
+
+  test("同じ人の続きは詰め、話し手が変わる所は広げる", () => {
+    expect(talkSpacing(null, "user")).toBe("first");
+    expect(talkSpacing("user", "user")).toBe("same");
+    expect(talkSpacing("assistant", "assistant")).toBe("same");
+    expect(talkSpacing("user", "assistant")).toBe("turn");
+    expect(talkSpacing("assistant", "user")).toBe("turn");
+    const r: TalkRange = {
+      sessionId: "s1",
+      hasBefore: false,
+      entries: [e(0, "user"), e(1, "assistant"), e(2, "assistant"), e(3, "user")],
+    };
+    const out = html(view({ range: r }), "ja", { replyOk: false, questionShown: false });
+    expect([...out.matchAll(/data-spacing="(\w+)"/g)].map((m) => m[1])).toEqual([
+      "first",
+      "turn",
+      "same",
+      "turn",
+    ]);
+    expect(talkLastRole(view({ range: r }), { replyOk: false, questionShown: false })).toBe("user");
+    expect(
+      talkLastRole(view({ status: "unsupported" }), { replyOk: true, questionShown: false }),
+    ).toBe(null);
   });
 
   test("前がまだあれば「はじめ」は出さず、読んでいる間・読めなかったときの 1 行", () => {

@@ -1963,7 +1963,7 @@ if (DESIGN === "instruct") {
 
 /**
  * --long-talk: 長い会話（今日 9:00〜16:20 の 24 往復）。本文はすべてダミー。各往復は 指示 → 文とツール → ツールの結果 →
- * 返答（ときどき Markdown の箇条書き・コード・長い段落）
+ * 返答（ときどき Markdown の箇条書き・コード・長い段落）。指示もときどき長い（改行・長い URL・コードの塊。箱からはみ出さないかの確認用）
  */
 function longTalk(w: ReturnType<typeof session>["w"]) {
   const topics = [
@@ -1978,7 +1978,15 @@ function longTalk(w: ReturnType<typeof session>["w"]) {
     const t0 = at("09:00") + i * 18 * MIN;
     const [ja, en] = topics[i % topics.length] ?? topics[0];
     step(t0, () => {
-      w.human(t0, { text: L(`${ja}（${i + 1}）`, `${en} (${i + 1})`) });
+      w.human(t0, {
+        text:
+          i % 5 === 2
+            ? L(
+                `${ja}（${i + 1}）。前の回で直した所と同じ考え方で、ほかの列もまとめて見てほしい。\n狭い画面のときの見え方も合わせて確かめて。参考: https://example.com/docs/board/columns/width-and-padding-guidelines-for-narrow-windows\n\n\`\`\`\nconst width = columnWidth(day, { minWidth: 220, gutter: 16, padding: 12, narrowBreakpoint: 960 });\n\`\`\``,
+                `${en} (${i + 1}). Use the same approach as the last fix and look at the other columns too.\nCheck how it looks on a narrow window as well. Reference: https://example.com/docs/board/columns/width-and-padding-guidelines-for-narrow-windows\n\n\`\`\`\nconst width = columnWidth(day, { minWidth: 220, gutter: 16, padding: 12, narrowBreakpoint: 960 });\n\`\`\``,
+              )
+            : L(`${ja}（${i + 1}）`, `${en} (${i + 1})`),
+      });
       w.assistantText(
         t0 + 20_000,
         L(`${ja}。まず今のコードを読みます。`, `${en}. Reading the current code first.`),

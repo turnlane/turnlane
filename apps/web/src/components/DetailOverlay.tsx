@@ -5,7 +5,8 @@
  * - 頭: 件名、状態（詳細パネルと同じ言葉）、プロジェクト · ブランチ、右にパネルの主ボタンと同じ開き方（副の見た目）と閉じる
  * - 中（スクロールする所）: 最後の返答の全文（本文の幅は 760px まで、真ん中）。待ちがあれば、その理由と問いの全文
  *   （パネルの「待っている理由」「答える」と同じ中身。問いの全文を出す間は、同じ文の最後の返答は出さない）。その上に
- *   これまでのやり取り（Transcript.tsx。上へ動かすと前の分を読む。開いたときは最後の返答が見える位置）
+ *   これまでのやり取り（Transcript.tsx。上へ動かすと前の分を読む。開いたときは最後の返答が見える位置）。最後の返答・問いも
+ *   AI の発言なので、一覧の AI の文と同じく面の無い地の文（会話の続きとして読める）。問いは左に状態の色の細い線
  * - 下に固定: 入力。状態に応じてパネルと同じ部品 — 次の指示（送れるとき・送れない理由）、答える（待ちのとき）、
  *   図つきの問いがあるときは「問いを広げる」
  * - 枠の幅が 1100px 以上なら右に細い列（成果・この項目の流れ）。狭いときは本文の下に続ける
@@ -14,7 +15,7 @@
  *
  * 新しく保存するものは無い（会話の文は開いている間だけ読み、閉じたら捨てる。ADR 0026）
  */
-import type { WorkItemDetail } from "@turnlane/core/web";
+import type { WorkItemDetail, WorkItemStatus } from "@turnlane/core/web";
 import { fmtDuration } from "@turnlane/core/web";
 import { GitBranch, Maximize2, MessagesSquare } from "lucide-react";
 import { useId, useRef } from "react";
@@ -35,7 +36,13 @@ import { LastReplySection } from "./LastReply.tsx";
 import { NextInstruction } from "./NextInstruction.tsx";
 import { OverlayFrame } from "./OverlayFrame.tsx";
 import { StatusIcon } from "./StatusIcon.tsx";
-import { NewReplyBadge, TranscriptList, talkTailKey, useTalkScroll } from "./Transcript.tsx";
+import {
+  NewReplyBadge,
+  TranscriptList,
+  talkLastRole,
+  talkTailKey,
+  useTalkScroll,
+} from "./Transcript.tsx";
 import { WhyBlock } from "./TurnWhy.tsx";
 import { Button, Kbd } from "./ui.tsx";
 
@@ -53,6 +60,13 @@ const COLUMNS =
   "mx-auto grid w-full grid-cols-[minmax(0,760px)] justify-center gap-x-10 px-6 @[1100px]:grid-cols-[minmax(0,760px)_minmax(0,300px)]";
 /** 右の列は広いとき、本文と一緒に流れず上に留まる（会話が長くても成果と流れが見える） */
 const ASIDE = "@[1100px]:sticky @[1100px]:top-6 @[1100px]:self-start";
+
+/** 問いの左の細い線（頭の状態のアイコンと同じ色。面は付けない） */
+const WAIT_LINE: Partial<Record<WorkItemStatus, string>> = {
+  needs_input: "border-needs",
+  your_turn: "border-turn",
+  error: "border-error",
+};
 
 function DetailOverlayHost({ id }: { id: string }) {
   const q = useWorkItem(id);
@@ -137,6 +151,8 @@ function DetailOverlayLoaded({ id, d }: { id: string; d: WorkItemDetail }) {
   // 問いの全文を「答える」が出す間は、同じ文の最後の返答と待っている理由は出さない（パネルと同じ）
   const questionShown = kind === "answer" && m.wait?.kind !== "permission";
   const replyOk = !questionShown && reply?.state === "ok" && !!reply.text;
+  // 一覧の最後が AI の文なら、下の最後の返答（AI の発言）は同じ人の続きとして詰める
+  const lastRole = talkLastRole(talk, { replyOk, questionShown });
   const { showNew, goHome } = useTalkScroll({
     scroll: scrollRef,
     current: currentRef,
@@ -235,7 +251,10 @@ function DetailOverlayLoaded({ id, d }: { id: string; d: WorkItemDetail }) {
           data-testid="detail-overlay-scroll"
         >
           <div ref={contentRef} className={`${COLUMNS} gap-y-8 py-6`}>
-            <div className="flex min-w-0 flex-col gap-6" data-testid="detail-overlay-main">
+            <div
+              className={`flex min-w-0 flex-col ${lastRole === "assistant" ? "gap-3" : "gap-7"}`}
+              data-testid="detail-overlay-main"
+            >
               {m.report ? null : (
                 <TranscriptList
                   talk={talk}
@@ -250,7 +269,12 @@ function DetailOverlayLoaded({ id, d }: { id: string; d: WorkItemDetail }) {
                 data-testid="detail-overlay-current"
               >
                 {questionShown ? (
-                  <AnswerPart workItemId={id} wait={m.wait} part="question" />
+                  <div
+                    className={`border-l-2 pl-3 ${WAIT_LINE[m.head.status] ?? "border-line"}`}
+                    data-testid="detail-overlay-question"
+                  >
+                    <AnswerPart workItemId={id} wait={m.wait} part="question" />
+                  </div>
                 ) : m.view && !m.askId ? (
                   <WhyBlock view={m.view} prompt={m.glance?.prompt?.text} />
                 ) : null}

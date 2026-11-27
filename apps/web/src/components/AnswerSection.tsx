@@ -398,7 +398,10 @@ function useQuestionResize(workItemId: string, ready: boolean) {
   return ref;
 }
 
-/** 問いの全文。full は広げた画面の中（枠の高さを切らず、外側の本文と一緒にスクロールする） */
+/**
+ * 問いの全文。full は広げた画面の中（枠の高さを切らず、外側の本文と一緒にスクロールする。AI の発言なので面を付けない
+ * 地の文にし、見出しは薄い小さい字。待ちの印は広げた画面が左の細い線で付ける）
+ */
 function Question({
   w,
   workItemId,
@@ -418,12 +421,12 @@ function Question({
     ) : null;
   return (
     <div className="flex flex-col gap-1">
-      <span className={full ? "font-semibold text-fg2 text-meta" : "text-[11px] text-fg3"}>
+      <span className={full ? "font-medium text-[11px] text-fg3" : "text-[11px] text-fg3"}>
         {t("turn.why.question")}
       </span>
       {full ? (
         <div
-          className="break-words rounded-[8px] bg-sunken px-4 py-3 text-body text-fg"
+          className="min-w-0 break-words text-body text-fg [overflow-wrap:anywhere]"
           data-testid="answer-question"
         >
           <Markdown text={w.question.text} />

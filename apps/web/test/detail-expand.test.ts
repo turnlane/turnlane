@@ -220,6 +220,12 @@ describe("広げた画面の「答える」: 問いは中、入力は下", () =>
     expect(out).toContain('data-testid="answer-question"');
     expect(out).toContain("どちらで進めますか？");
     expect(out).not.toContain('data-testid="answer-input"');
+    // AI の発言なので面を付けない地の文（パネルの「答える」は面のまま）
+    expect(out).not.toContain("bg-sunken");
+    const src = readFileSync(join(import.meta.dir, "../src/components/AnswerSection.tsx"), "utf8");
+    expect(src).toMatch(
+      /resize-y overflow-auto break-words rounded-\[8px\] bg-sunken[^"]*"\s+data-testid="answer-question"/,
+    );
   });
 
   test("下（input）は選択肢・入力欄（5 行から）・送る。書きかけはパネルと同じ下書き", () => {
@@ -309,5 +315,19 @@ describe("最後の返答", () => {
     expect(out).not.toContain("max-height");
     expect(out).not.toContain('data-testid="ai-instruct"');
     expect(out).not.toContain('data-testid="detail-expand"');
+  });
+
+  test("広げた画面（reply）は面の無い地の文で、見出しは薄い小さい字。パネルの節は面のまま", () => {
+    const full = render(
+      createElement(LastReplySection, { workItemId: ID, version: V, part: "reply" }),
+      seed(reply),
+    );
+    expect(full).not.toContain("bg-sunken");
+    expect(full).toMatch(/<h3 class="[^"]*text-\[11px\] text-fg3[^"]*">最後の返答<\/h3>/);
+    const panel = render(
+      createElement(LastReplySection, { workItemId: ID, version: V }),
+      seed(reply),
+    );
+    expect(panel).toMatch(/bg-sunken[^"]*"[^>]*data-testid="ai-last-reply-text"/);
   });
 });

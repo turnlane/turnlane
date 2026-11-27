@@ -90,6 +90,20 @@ export function listedEntries(
   return lastShownBelow(entries, below) ? entries.slice(0, -1) : entries;
 }
 
+/**
+ * 発言の前の空き: 同じ人の続きは詰め（same）、話し手が変わる所は広げる（turn）。一覧の最初の項目は first（はじめの印・
+ * 読んでいる間の 1 行の下）
+ */
+export type TalkSpacing = "first" | "same" | "turn";
+
+export function talkSpacing(
+  prev: TranscriptEntry["role"] | null,
+  role: TranscriptEntry["role"],
+): TalkSpacing {
+  if (prev === null) return "first";
+  return prev === role ? "same" : "turn";
+}
+
 /** 発言の時刻。今日なら `9:05`、ほかの日なら `11/26 9:05`（ロケールに関係なく ASCII。fmtClock と同じ形） */
 export function talkTime(ms: number, today: string, tz: string): string {
   const w = wallClock(ms, tz);

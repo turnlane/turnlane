@@ -9,7 +9,8 @@
  * - 「答える」の節が問いの全文を出している間は、同じ文を 2 回出さないよう呼ぶ側が出さない
  * - 下に「次の指示」の入力欄（Issue #9。NextInstruction）
  * - 見出しの右に「広げる」（f。ux-mvp 4.24）: ウインドウのほぼ全体に広げる（DetailOverlay）。広げた画面は part="reply" で
- *   返答だけを出す（枠の高さを切らず、本文と一緒にスクロールする。次の指示は広げた画面の下に固定）
+ *   返答だけを出す（枠の高さを切らず、本文と一緒にスクロールする。次の指示は広げた画面の下に固定）。広げた画面では会話の
+ *   続きとして読めるよう、面を付けない地の文にし、見出しは薄い小さい字（パネルの節は面のまま）
  */
 import { useLastReply } from "../data/last-reply.ts";
 import { openTask } from "../data/mutations.ts";
@@ -51,7 +52,11 @@ export function LastReplySection({
     >
       {off ? null : (
         <div className="flex items-center gap-2">
-          <h3 className="min-w-0 flex-1 font-semibold text-fg2 text-meta">{t("ai.lastReply")}</h3>
+          <h3
+            className={`min-w-0 flex-1 ${full ? "font-medium text-[11px] text-fg3" : "font-semibold text-fg2 text-meta"}`}
+          >
+            {t("ai.lastReply")}
+          </h3>
           {expand ? <DetailExpandButton workItemId={workItemId} /> : null}
         </div>
       )}
@@ -61,7 +66,7 @@ export function LastReplySection({
         <>
           {full ? (
             <div
-              className="break-words rounded-[8px] bg-sunken px-5 py-4"
+              className="min-w-0 break-words [overflow-wrap:anywhere]"
               data-testid="ai-last-reply-text"
             >
               <Markdown text={r.text} />
