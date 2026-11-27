@@ -3,12 +3,15 @@
  *
  *   bun run release [--dry-run] [--skip-check] [--tap-dir <path>] [--allow-adhoc] [--skip-notarize]
  *                   [--publish [--yes]] [--from-app <Turnlane.app>] [--rebuild]
+ *                   [--ext <dir>]... [--check-app <script>]
  *
  * 1. 前提の検査（scripts/release/plan.ts の releaseCheck）: main・作業ツリーがきれい・package.json の版と CHANGELOG の
  *    最上段の見出しが一致・タグ v<版> が無い・TURNLANE_CODESIGN_IDENTITY が Developer ID Application・
  *    TURNLANE_NOTARY_PROFILE がある。--allow-adhoc は開発の確かめ用に署名・公証・ブランチを緩める（公開はできない）
  * 2. bun run check（--skip-check で省く）
- * 3. build:app --zip --download-url <Releases の zip>（拡張なし。--ext を渡さない）。出力は out/release/
+ * 3. build:app --zip --download-url <Releases の zip>（リリースのビルド。--ext があれば拡張を組み込む。ADR 0015・0030）。
+ *    出力は out/release/。--check-app があれば、できたアプリを `bun <script> <Turnlane.app>` で確かめる（読むだけ。
+ *    拡張の側が「配布物に入ってはいけない物・入っているべき物」を確かめる口。本体は中身を知らない）
  * 4. dist/release/v<版>/ に zip・その複製の Turnlane.zip・latest.json・<zip>.sha256・cask・notes.md（CHANGELOG の節）を置く
  * 5. tap: --tap-dir（既定はリポジトリの隣の <TAP_REPO>）があれば Casks/<token>.rb を描いてその repo でコミットだけ作る
  *    （push しない）。tap に LICENSE・README.md が無ければ同じコミットに足す
@@ -18,7 +21,8 @@
  * --dry-run: 検査と、行うことの印字だけ（ビルド・ファイル・tap・公開に触れない）
  * --from-app <Turnlane.app>: 2・3 を省き、ビルド・公証・staple 済みのアプリから続ける（staple が Error 73 で止まり、
  *   残した作業フォルダのアプリに手で staple した後など）。1 の検査はそのまま。アプリは使う前に確かめる
- *   （scripts/release/from-app.ts の checkFromApp: 名前・codesign・署名の証明書と Team・版・拡張なし・stapler・spctl）。
+ *   （scripts/release/from-app.ts の checkFromApp: 名前・codesign・署名の証明書と Team・版・拡張が --ext と同じ・stapler・
+ *   spctl。--check-app も）。
  *   out/release/Turnlane.app に写し、zip と latest.json は build:app と同じ packageApp で作る。--skip-notarize・
  *   --allow-adhoc とは組み合わせない
  * dist/release/v<版>/ がもうあるとき（scripts/release/reuse.ts の releaseMode）: --publish はビルドし直さずにその一式を
@@ -47,6 +51,7 @@ import {
 import { parseLatest } from "../packages/core/src/update.ts";
 import { codesignIdentity } from "./build.ts";
 import { APP_NAME, buildApp, keepSymbols, packageApp, verifyDistribution } from "./build-app.ts";
+import { readExtManifests } from "./ext-manifest.ts";
 import { renderCaskFile, TAP_CASK_PATH } from "./release/cask.ts";
 import {
   checkFromApp,
@@ -76,6 +81,7 @@ import {
   checkDistFiles,
   missingFiles,
   releaseMode,
+  reuseExtensionsRefusal,
   tagCommit,
 } from "./release/reuse.ts";
 import { notaryProfile, spawnExec } from "./signing.ts";
@@ -191,8 +197,31 @@ function printPublish(steps: PublishStep[], version: string): void {
   console.log("Or rerun with --publish (asks before each push unless --yes).");
 }
 
+/** What the release expects of the app besides signature and version: the extensions and the extra check */
+interface AppExpect {
+  /** extension ids from --ext */
+  extensions: string[];
+  /** --check-app script (absolute), or null */
+  checkApp: string | null;
+}
+
+/**
+ * Run the --check-app script on an app: `bun <script> <app>` (it only reads). Its output is printed; a non-zero exit
+ * is an error
+ */
+export function runCheckApp(script: string, app: string): string | null {
+  const p = Bun.spawnSync([process.execPath, script, app], {
+    cwd: ROOT,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const out = `${p.stdout.toString()}${p.stderr.toString()}`.trim();
+  if (out) console.log(out.replace(/^/gm, "  check-app: "));
+  return p.exitCode === 0 ? null : `--check-app ${script} failed (exit ${p.exitCode ?? "?"})`;
+}
+
 /** Validate the --from-app app (runs only reading commands) */
-function validateFromApp(app: string, identity: string, version: string) {
+function validateFromApp(app: string, identity: string, version: string, want: AppExpect) {
   const c = fromAppCommands(app);
   const isDirectory = existsSync(app) && statSync(app).isDirectory();
   const results = Object.fromEntries(
@@ -201,7 +230,19 @@ function validateFromApp(app: string, identity: string, version: string) {
       isDirectory ? spawnExec(cmd) : { code: 1, stdout: "", stderr: "" },
     ]),
   ) as FromAppResults;
-  return checkFromApp({ app, isDirectory, identity, version, results });
+  const r = checkFromApp({
+    app,
+    isDirectory,
+    identity,
+    version,
+    results,
+    extensions: want.extensions,
+  });
+  if (isDirectory && want.checkApp) {
+    const e = runCheckApp(want.checkApp, app);
+    if (e) r.errors.push(e);
+  }
+  return r;
 }
 
 const sha256Of = (file: string) =>
@@ -249,11 +290,14 @@ function verifyDist(o: {
   downloadUrl: string;
   identity: string;
   changelog: string;
+  want: AppExpect;
 }): {
   errors: string[];
   warnings: string[];
   builtAt: Date | null;
   tag: ReturnType<typeof tagCommit> | null;
+  /** TurnlaneExtensions of the app in the zip (null: not read) */
+  extensions?: string[] | null;
 } {
   const files = releaseFiles(o.version);
   const at = (n: string) => join(o.dir, n);
@@ -284,12 +328,14 @@ function verifyDist(o: {
       return { errors, warnings: [], builtAt: null, tag: null };
     }
     const app = join(tmp, APP_NAME);
-    const c = validateFromApp(app, o.identity, o.version);
+    const c = validateFromApp(app, o.identity, o.version, o.want);
+    const ext = spawnExec(fromAppCommands(app).extensions);
     return {
       errors: [...errors, ...c.errors.map((e) => `the app in ${files.zip}: ${e}`)],
       warnings: c.warnings,
       builtAt: statSync(at(files.zip)).mtime,
       tag: tagCommitFor(app, o.version),
+      extensions: ext.code === 0 ? ext.stdout.trim().split(",").filter(Boolean) : null,
     };
   } finally {
     rmSync(tmp, { recursive: true, force: true });
@@ -314,6 +360,21 @@ async function main(args: string[]): Promise<number> {
   const fromApp = a.fromApp ? resolve(a.fromApp) : null;
   const tapDir = a.tapDir ? resolve(a.tapDir) : defaultTapDir(ROOT);
   const useTap = existsSync(tapDir);
+  const extDirs = a.ext.map((d) => resolve(d));
+  let want: AppExpect;
+  try {
+    want = {
+      extensions: readExtManifests(extDirs).map((m) => m.id),
+      checkApp: a.checkApp ? resolve(a.checkApp) : null,
+    };
+  } catch (e) {
+    console.error(`error: ${(e as Error).message}`);
+    return 2;
+  }
+  if (want.checkApp && !existsSync(want.checkApp)) {
+    console.error(`error: --check-app ${want.checkApp} not found`);
+    return 2;
+  }
 
   // 1. 前提
   const facts = gatherFacts({ allowAdhoc, skipNotarize });
@@ -321,6 +382,9 @@ async function main(args: string[]): Promise<number> {
   const check = releaseCheck(facts);
   console.log(
     `Turnlane ${v}${allowAdhoc ? " (--allow-adhoc: development check, not publishable)" : ""}`,
+  );
+  console.log(
+    `extensions: ${want.extensions.length > 0 ? want.extensions.join(", ") : "(none)"}${want.checkApp ? ` · check-app: ${want.checkApp}` : ""}`,
   );
   for (const w of check.warnings) console.log(`warning: ${w}`);
   for (const e of check.errors) console.error(`error: ${e}`);
@@ -344,8 +408,19 @@ async function main(args: string[]): Promise<number> {
       downloadUrl,
       identity: facts.identity ?? "",
       changelog: facts.changelog ?? "",
+      want,
     });
     for (const w of d.warnings) console.log(`warning: ${w}`);
+    const extRefusal = reuseExtensionsRefusal({
+      dir,
+      actual: d.extensions ?? null,
+      want: want.extensions,
+    });
+    if (extRefusal) {
+      // 拡張の違う一式は作り直さない（--publish なら、違う中身を作って出してしまう）
+      console.error(`error: ${extRefusal}`);
+      return 1;
+    }
     if (d.errors.length === 0 && d.tag && !("error" in d.tag)) {
       console.log(
         `\nusing ${dir} built at ${d.builtAt?.toISOString() ?? "(unknown)"} (no rebuild)`,
@@ -400,8 +475,10 @@ async function main(args: string[]): Promise<number> {
     else {
       if (!a.skipCheck) console.log("  bun run check");
       console.log(
-        `  bun run build:app --zip --download-url ${downloadUrl} --out ${buildOut}${skipNotarize ? " --skip-notarize" : ""}   # no extensions`,
+        `  bun run build:app --zip --download-url ${downloadUrl} --out ${buildOut}${extDirs.map((d) => ` --ext ${d}`).join("")}${skipNotarize ? " --skip-notarize" : ""}   # release build, ${want.extensions.length > 0 ? `extensions: ${want.extensions.join(", ")}` : "no extensions"}`,
       );
+      if (want.checkApp)
+        console.log(`  bun ${want.checkApp} ${buildOut}/${APP_NAME}   # --check-app`);
     }
     if (!reused) console.log(`  write ${dir}/{${Object.values(files).join(",")}}`);
     console.log(
@@ -414,7 +491,7 @@ async function main(args: string[]): Promise<number> {
     printPublish(steps, v);
     if (fromApp) {
       // 確かめは読むだけなので乾式でも行う（公開の前に、そのアプリで続けられるかが分かる）
-      const c = validateFromApp(fromApp, facts.identity ?? "", v);
+      const c = validateFromApp(fromApp, facts.identity ?? "", v, want);
       console.log(`\n--from-app ${fromApp}: ${c.errors.length === 0 ? "ok" : "not usable"}`);
       for (const w of c.warnings) console.log(`warning: ${w}`);
       for (const e of c.errors) console.error(`error: ${e}`);
@@ -428,8 +505,16 @@ async function main(args: string[]): Promise<number> {
     // --from-app: 2・3 の代わりに、確かめたアプリを写して zip と latest.json を作る
     const r =
       mode.kind === "from-app" && fromApp
-        ? await fromAppBuild(fromApp, facts.identity ?? "", v, buildOut, downloadUrl)
-        : await checkAndBuild(a.skipCheck, skipNotarize, allowAdhoc, buildOut, downloadUrl);
+        ? await fromAppBuild(fromApp, facts.identity ?? "", v, buildOut, downloadUrl, want)
+        : await checkAndBuild(
+            a.skipCheck,
+            skipNotarize,
+            allowAdhoc,
+            buildOut,
+            downloadUrl,
+            extDirs,
+            want,
+          );
     if (!r) return 1;
     for (const l of r.verify) console.log(l);
     if (fromAppTag) commit = fromAppTag.commit;
@@ -537,13 +622,15 @@ function writeDist(
   console.log(`sha256: ${sha}`);
 }
 
-/** 2・3: bun run check と build:app（拡張なし）。失敗したら null */
+/** 2・3: bun run check と build:app（リリースのビルド。--ext の拡張を組み込む）。失敗したら null */
 async function checkAndBuild(
   skipCheck: boolean,
   skipNotarize: boolean,
   allowAdhoc: boolean,
   buildOut: string,
   downloadUrl: string,
+  extDirs: string[],
+  want: AppExpect,
 ): Promise<{ zip: string; verify: string[] } | null> {
   // 2. check
   if (!skipCheck) {
@@ -559,18 +646,29 @@ async function checkAndBuild(
     }
   }
 
-  // 3. build（拡張なし）
-  console.log("\n# build:app --zip (no extensions)");
+  // 3. build（リリースのビルド。拡張は --ext のものだけ）
+  console.log(
+    `\n# build:app --zip (release build, ${want.extensions.length > 0 ? `extensions: ${want.extensions.join(", ")}` : "no extensions"})`,
+  );
   const r = await buildApp({
     outDir: buildOut,
     zip: { downloadUrl },
     skipNotarize,
+    ext: extDirs,
+    release: true,
   });
-  if (r.extensions.length > 0) {
+  if (r.extensions.join(",") !== want.extensions.join(",")) {
     console.error(
-      `error: the release build must not include extensions (${r.extensions.join(", ")})`,
+      `error: the build includes extensions (${r.extensions.join(", ") || "none"}), not the ones given with --ext (${want.extensions.join(", ") || "none"})`,
     );
     return null;
+  }
+  if (want.checkApp) {
+    const e = runCheckApp(want.checkApp, r.app);
+    if (e) {
+      console.error(`error: ${e}. Nothing was written to dist/ or the tap.`);
+      return null;
+    }
   }
   if (!allowAdhoc && !r.notarized) {
     console.error("error: the build was not notarized");
@@ -587,9 +685,10 @@ async function fromAppBuild(
   version: string,
   buildOut: string,
   downloadUrl: string,
+  want: AppExpect,
 ): Promise<{ zip: string; verify: string[] } | null> {
   console.log(`\n# --from-app ${app} (no check, no build)`);
-  const c = validateFromApp(app, identity, version);
+  const c = validateFromApp(app, identity, version, want);
   for (const w of c.warnings) console.log(`warning: ${w}`);
   for (const e of c.errors) console.error(`error: ${e}`);
   if (c.errors.length > 0) return null;

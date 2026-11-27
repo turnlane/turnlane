@@ -399,4 +399,4 @@ export {
   type UpdatePhase,
   updatePhase,
 } from "./update-download.ts";
-export { BUILD, COMMIT, VERSION } from "./version.ts";
+export { BUILD, COMMIT, RELEASE_BUILD, VERSION } from "./version.ts";

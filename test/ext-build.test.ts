@@ -3,9 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { USAGE } from "../scripts/build-app.ts";
 import {
   daemonListSource,
   extArgs,
+  mergeUsage,
   readExtManifest,
   readExtManifests,
   webListSource,
@@ -45,6 +47,38 @@ describe("拡張の組み込み", () => {
       writeFileSync(join(dir, "src", "d.ts"), "export default () => ({});\n");
       writeFileSync(join(dir, "extension.json"), JSON.stringify({ id: "x1", daemon: "src/d.ts" }));
       expect(readExtManifest(dir)).toMatchObject({ id: "x1", web: null });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("usage: NS…UsageDescription の説明を Info.plist 用に集める。本体のキー・形の違うキー・食い違いは断る", () => {
+    const dir = mkdtempSync(join(tmpdir(), "turnlane-extu-"));
+    const write = (usage: unknown, id = "x1") =>
+      writeFileSync(join(dir, "extension.json"), JSON.stringify({ id, usage }));
+    try {
+      expect(readExtManifest(FIXTURE).usage).toEqual({});
+      write({ NSLocalNetworkUsageDescription: "Checks an address you enter." });
+      const m = readExtManifest(dir);
+      expect(m.usage).toEqual({ NSLocalNetworkUsageDescription: "Checks an address you enter." });
+      expect(mergeUsage([m], Object.keys(USAGE))).toEqual(m.usage);
+      expect(mergeUsage([m, { ...m, id: "x2" }], [])).toEqual(m.usage);
+      expect(() =>
+        mergeUsage(
+          [m, { ...m, id: "x2", usage: { NSLocalNetworkUsageDescription: "Other." } }],
+          [],
+        ),
+      ).toThrow(/differs/);
+      write({ NSCalendarsFullAccessUsageDescription: "Mine." });
+      expect(() => mergeUsage([readExtManifest(dir)], Object.keys(USAGE))).toThrow(
+        /set by the app/,
+      );
+      write({ CFBundleName: "x" });
+      expect(() => readExtManifest(dir)).toThrow(/UsageDescription/);
+      write({ NSLocalNetworkUsageDescription: "" });
+      expect(() => readExtManifest(dir)).toThrow(/non-empty/);
+      write(["x"]);
+      expect(() => readExtManifest(dir)).toThrow(/object/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

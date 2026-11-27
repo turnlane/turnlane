@@ -1,10 +1,13 @@
 /**
  * 拡張の組み込み（ADR 0015）: `--ext <dir>` の dir にある `extension.json` を読み、デーモンと Web の一覧のモジュールを作る。
  *
- *   { "id": "<拡張の id>", "daemon": "<dir からの相対パス>", "web": "<dir からの相対パス>" }
+ *   { "id": "<拡張の id>", "daemon": "<dir からの相対パス>", "web": "<dir からの相対パス>",
+ *     "usage": { "NS<…>UsageDescription": "<説明>" } }
  *
- * daemon / web はどちらか片方でもよい。デーモンのモジュールは DaemonExtensionFactory、Web のモジュールは WebExtension を
- * default export する。生成するファイルは .build/ に置く（リポジトリには入れない）
+ * daemon / web はどちらか片方でもよい。usage（省略可）は、拡張の動作が macOS の許可を求めるときの説明の文で、
+ * build-app.ts が Turnlane.app の Info.plist に入れる（デーモンの許可は責任のあるアプリの Turnlane.app に帰属するため）。
+ * キーは `NS…UsageDescription` の形だけ受け、本体が自分で入れる説明（build-app.ts の USAGE）は上書きできない。
+ * デーモンのモジュールは DaemonExtensionFactory、Web のモジュールは WebExtension を default export する。生成するファイルは .build/ に置く（リポジトリには入れない）
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
@@ -14,6 +17,8 @@ export interface ExtManifest {
   dir: string;
   daemon: string | null;
   web: string | null;
+  /** Info.plist に入れる許可の説明（キー → 文）。無ければ空 */
+  usage: Record<string, string>;
 }
 
 const ID_RE = /^[a-z][a-z0-9]{1,23}$/;
@@ -33,7 +38,48 @@ export function readExtManifest(dir: string): ExtManifest {
     if (!existsSync(p)) throw new Error(`${file}: ${k} entry not found: ${v}`);
     return p;
   };
-  return { id, dir: abs, daemon: entry("daemon"), web: entry("web") };
+  return {
+    id,
+    dir: abs,
+    daemon: entry("daemon"),
+    web: entry("web"),
+    usage: usageOf(raw.usage, file),
+  };
+}
+
+const USAGE_KEY_RE = /^NS[A-Za-z]+UsageDescription$/;
+
+function usageOf(v: unknown, file: string): Record<string, string> {
+  if (v === undefined || v === null) return {};
+  if (typeof v !== "object" || Array.isArray(v))
+    throw new Error(`${file}: usage must be an object`);
+  const out: Record<string, string> = {};
+  for (const [k, text] of Object.entries(v as Record<string, unknown>)) {
+    if (!USAGE_KEY_RE.test(k))
+      throw new Error(`${file}: usage key ${k} is not NS…UsageDescription`);
+    if (typeof text !== "string" || !text.trim() || text.length > 500)
+      throw new Error(`${file}: usage ${k} must be a non-empty string (500 characters or fewer)`);
+    out[k] = text;
+  }
+  return out;
+}
+
+/**
+ * 拡張の許可の説明をまとめる。本体が入れるキー（reserved）と、2 つの拡張が同じキーに違う文を書くことは断る
+ */
+export function mergeUsage(
+  ms: readonly ExtManifest[],
+  reserved: readonly string[],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of ms)
+    for (const [k, text] of Object.entries(m.usage)) {
+      if (reserved.includes(k)) throw new Error(`extension ${m.id}: usage ${k} is set by the app`);
+      if (out[k] !== undefined && out[k] !== text)
+        throw new Error(`extension ${m.id}: usage ${k} differs from another extension`);
+      out[k] = text;
+    }
+  return out;
 }
 
 export function readExtManifests(dirs: readonly string[]): ExtManifest[] {

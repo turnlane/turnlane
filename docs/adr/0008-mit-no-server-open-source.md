@@ -1,6 +1,6 @@
 # ADR 0008: MIT ライセンスのオープンソースとして配布し、作者が運用するサーバーを持たない
 
-- ステータス: Accepted（2026-10-02・2026-10-27・2026-10-30 追記あり。末尾。Amended by [0015](./0015-extension-points-and-separately-licensed-additions.md): 拡張点と、公式の配布物に組み込む別ライセンスの拡張） / Amends [ADR 0002](./0002-local-sqlite-source-of-truth-hlc-lww-sync-later.md)、[ADR 0003](./0003-calendar-eventkit-phase0-google-api-phase1.md)
+- ステータス: Accepted（2026-10-02・2026-10-27・2026-10-30 追記あり。末尾。Amended by [0015](./0015-extension-points-and-separately-licensed-additions.md): 拡張点と、公式の配布物に組み込む別ライセンスの拡張。Amended by [0030](./0030-official-release-with-extensions.md): 追記 5 の「拡張入りのビルドは確認しない」はリリース以外のビルドだけ） / Amends [ADR 0002](./0002-local-sqlite-source-of-truth-hlc-lww-sync-later.md)、[ADR 0003](./0003-calendar-eventkit-phase0-google-api-phase1.md)
 - 日付: 2026-10-02
 - 関係: どちらも決定の一部だけを置き換える。ADR 0002 のうち「Phase1 以降に同期サーバ経由の同期を実装する」を取り消す（同期用カラムと `mutate()` / `change_log` は残す）。ADR 0003 のうち「Phase1 で Google Calendar API 直結を追加する」を取り消す（EventKit の決定は有効）
 

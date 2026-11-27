@@ -128,3 +128,22 @@ export function tagCommit(o: {
         : `tagging the build commit ${o.resolved} (HEAD is ${o.head})`,
   };
 }
+
+/**
+ * An existing set built with other extensions than this run's `--ext` is not rebuilt silently: a rebuild would
+ * replace (and with --publish, publish) a build with different contents. Returns the refusal, or null when they
+ * match or the app's extensions could not be read (the app check reports that)
+ */
+export function reuseExtensionsRefusal(o: {
+  dir: string;
+  /** TurnlaneExtensions of the app in the zip (null: unreadable) */
+  actual: readonly string[] | null;
+  /** from --ext */
+  want: readonly string[];
+}): string | null {
+  if (o.actual === null) return null;
+  const a = [...o.actual].sort().join(",");
+  const w = [...o.want].sort().join(",");
+  if (a === w) return null;
+  return `${o.dir} was built with extensions (${a || "none"}), but this run has ${w ? `--ext for ${w}` : "no --ext"}. Run the release the same way as the build (the extension's release script passes --ext), or rebuild on purpose with --rebuild.`;
+}

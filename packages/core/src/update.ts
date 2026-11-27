@@ -9,7 +9,7 @@ import { LATEST_JSON_URL } from "./release-config.ts";
 
 /**
  * 確認先（ビルドに組み込む）。最新リリースに添付した `latest.json`（release-config.ts の LATEST_JSON_URL）。
- * 拡張を組み込んだビルドと開発時の配置では確認しない（updateBuildOff）
+ * リリース以外の拡張を組み込んだビルドと開発時の配置では確認しない（updateBuildOff）
  */
 export const UPDATE_FEED_URL: string | null = LATEST_JSON_URL;
 
@@ -49,24 +49,28 @@ export function isUpdateFeedOverridden(vars: Record<string, string | undefined>)
 }
 
 /**
- * 更新確認がオフの理由。setting は設定 update.check、custom_build は拡張を組み込んだビルド、dev_install は開発時の配置
- * （install.json の mode が dev）。後の 2 つは公開版を勧めないため（公開の配布物は本体だけ）
+ * 更新確認がオフの理由。setting は設定 update.check、custom_build はリリース以外で拡張を組み込んだビルド、dev_install は
+ * 開発時の配置（install.json の mode が dev）。後の 2 つは公開の版を勧めないため（手元で組んだビルドを公開の版で
+ * 置き換えない）
  */
 export type UpdateOffReason = "setting" | "custom_build" | "dev_install";
 
 /**
  * ビルドと配置で決まる「確認しない」理由（設定より先に見る。起動時に 1 回決まる）。
- * - 拡張を組み込んだビルド → custom_build
+ * - 拡張を組み込んだビルドで、リリースのビルド（`bun run release` が作る。`RELEASE_BUILD`）でない → custom_build。
+ *   公式の配布物は拡張入りのリリースのビルドなので確認する（ADR 0030）
  * - 開発時の配置（mode が dev）→ dev_install。mode が null（配置を渡さない起動。テスト）は対象外
  * - 確認先を環境変数のループバックに差し替えたとき（スモーク）はどちらも見ない
  */
 export function updateBuildOff(o: {
   extensions: number;
+  /** リリースのビルドか（省略は false） */
+  release?: boolean;
   mode: "app" | "dev" | null;
   feedOverridden: boolean;
 }): Exclude<UpdateOffReason, "setting"> | null {
   if (o.feedOverridden) return null;
-  if (o.extensions > 0) return "custom_build";
+  if (o.extensions > 0 && !o.release) return "custom_build";
   if (o.mode === "dev") return "dev_install";
   return null;
 }

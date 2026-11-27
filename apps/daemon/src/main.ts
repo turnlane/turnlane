@@ -18,6 +18,7 @@ import {
   openDatabase,
   parseDayBoundary,
   putSetting,
+  RELEASE_BUILD,
   readSettings,
   readUserVersion,
   SCHEMA_VERSION,
@@ -162,6 +163,8 @@ export interface StartOptions {
     feedUrl: string | null;
     /** 確認先を TURNLANE_UPDATE_FEED_URL（ループバック）に差し替えたか。差し替えたときは拡張・配置の条件を見ない（スモーク） */
     feedOverridden?: boolean;
+    /** リリースのビルドか（省略時はビルドに埋め込んだ RELEASE_BUILD。テストが差し替える） */
+    releaseBuild?: boolean;
     fetch?: UpdateCheckerOptions["fetch"];
     firstDelayMs?: number;
     /** 自動更新の取得・検証・置き換え・アプリの確かめの差し替え（テスト）。省略時は本物 */
@@ -404,7 +407,8 @@ export async function startDaemon(opts: StartOptions): Promise<RunningDaemon> {
     ...(autoOpts.idleGraceMs !== undefined ? { idleGraceMs: autoOpts.idleGraceMs } : {}),
   });
   const desktopGoneUnsub = hub.onDesktopGone(() => autoUpdater.onDesktopGone());
-  // 更新確認（M6-12）。確認先が無い（テスト）なら何もしない。拡張を組み込んだビルドと開発時の配置では確認しない
+  // 更新確認（M6-12）。確認先が無い（テスト）なら何もしない。リリース以外の拡張を組み込んだビルドと開発時の配置では
+  // 確認しない（リリースのビルドは拡張入りでも確認する。ADR 0030）
   const updater = new UpdateChecker({
     feedUrl: updateFeed,
     version: VERSION,
@@ -425,6 +429,7 @@ export async function startDaemon(opts: StartOptions): Promise<RunningDaemon> {
     buildOff: updateBuildOff({
       // 組み込んだ数（版が合わずに読み飛ばした拡張も、拡張を組み込んだビルドとして扱う）
       extensions: (opts.extensions ?? []).length,
+      release: opts.update?.releaseBuild ?? RELEASE_BUILD,
       mode: install?.mode ?? null,
       feedOverridden: opts.update?.feedOverridden === true,
     }),

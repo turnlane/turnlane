@@ -33,5 +33,6 @@ English summaries: [README.en.md](README.en.md).
 | [0027](./0027-send-conversation-only-to-paired-devices.md) | 会話の文を、利用者がペアリングした端末にだけ送る（拡張の口は既定オフ。オンにする・端末を足す・外すは Mac の画面で。中身は端末ごとの鍵で暗号化し、経路は利用者が用意し、作者は中継もサーバーも動かさない。端末も口も中身を保存せず、ログにも出さない。LLM・作者・中継・テレメトリに送らないことは変えない） | Accepted（Amends 0018 の決定 1） |
 | [0028](./0028-shown-state-off-turn.md) | 自分の番に無い「自分の番」「入力待ち」は、画面に出す状態をデーモンの 1 か所（`offTurn`）で決め、人が対応を済ませたものは「対応済み」と完了の色で出す（状態の列・集計は変えない。拡張も同じ値を読む。追記: CLI・MCP・頼んだタスクの AI の札も同じ値を読み、MCP は完了の側の状態と理由で返す。追記 2: 利用上限で止まったものも CLI・MCP が画面と同じ判定で `rate_limit` を返す） | Accepted（版は上げない: 0017） |
 | [0029](./0029-attach-images-to-an-instruction.md) | 次の指示に画像を添える（Mac の画面が落とした・貼った画像をデーモンが一時の場所に書き、パスを文字として入力欄に入れる。中身で png / jpeg / gif / webp を確かめ 10MB まで。24 時間で消す。画面のクッキーだけが呼べる。配達の経路は変えない） | Accepted |
+| [0030](./0030-official-release-with-extensions.md) | 公式の配布物は拡張を組み込んだリリースのビルドとして出し、拡張入りでも更新を確かめる（`bun run release --ext` と拡張の側の確かめ `--check-app`、リリースのビルドの印、拡張の許可の説明を Info.plist に） | Accepted（Amends 0008 の追記 5） |
 
 形式: Context / Decision / Consequences。決定を変えるときは既存の ADR を書き換えず、新しい ADR を追加して旧 ADR のステータスを `Superseded by NNNN` にする。決定の一部だけを補正する場合は、新しい ADR に `Amends NNNN`、旧 ADR に `Amended by NNNN` と書いて相互にリンクし、旧 ADR の残りの決定は有効のままとする。

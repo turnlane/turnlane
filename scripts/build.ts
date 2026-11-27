@@ -108,6 +108,21 @@ export function signBinary(file: string, name: string, identity: string): void {
   }
 }
 
+/**
+ * `bun build` に渡す --define。版、短いコミット（設定 › 一般の「更新」の行の `0.8.0+e820ba7`。読めなければ付けない）、
+ * リリースのビルドの印（`__TURNLANE_RELEASE__`。ADR 0030。リリースでなければ付けない）
+ */
+export function buildDefines(o: { version: string; commit: string; release: boolean }): string[] {
+  return [
+    "--define",
+    `__TURNLANE_VERSION__=${JSON.stringify(o.version)}`,
+    ...(/^[0-9a-f]{7,40}$/.test(o.commit)
+      ? ["--define", `__TURNLANE_COMMIT__=${JSON.stringify(o.commit)}`]
+      : []),
+    ...(o.release ? ["--define", "__TURNLANE_RELEASE__=true"] : []),
+  ];
+}
+
 export async function build(
   opts: {
     skipWeb?: boolean;
@@ -115,6 +130,11 @@ export async function build(
     identity?: string | null;
     /** 組み込む拡張のディレクトリ（ADR 0015） */
     ext?: readonly string[];
+    /**
+     * リリースのビルド（`bun run release` だけが付ける）。`__TURNLANE_RELEASE__` を埋め込み、拡張を組み込んでいても
+     * 更新確認を続ける（core の updateBuildOff。ADR 0030）。付けない拡張入りのビルドは手元の別のビルドとして確認しない
+     */
+    release?: boolean;
   } = {},
 ) {
   const identity = opts.identity === undefined ? codesignIdentity() : opts.identity;
@@ -149,18 +169,12 @@ export async function build(
   );
 
   const v = buildVersion(ROOT);
-  const define = [
-    "--define",
-    `__TURNLANE_VERSION__=${JSON.stringify(v)}`,
-    // 短いコミット（設定 › 一般の「更新」の行の `0.8.0+e820ba7`）。git が無ければ付けない
-    ...(() => {
-      const c = Bun.spawnSync(["git", "rev-parse", "--short=7", "HEAD"], { cwd: ROOT });
-      const sha = c.exitCode === 0 ? c.stdout.toString().trim() : "";
-      return /^[0-9a-f]{7,40}$/.test(sha)
-        ? ["--define", `__TURNLANE_COMMIT__=${JSON.stringify(sha)}`]
-        : [];
-    })(),
-  ];
+  const c = Bun.spawnSync(["git", "rev-parse", "--short=7", "HEAD"], { cwd: ROOT });
+  const define = buildDefines({
+    version: v,
+    commit: c.exitCode === 0 ? c.stdout.toString().trim() : "",
+    release: !!opts.release,
+  });
   const targets = [
     { name: "turnlaned", entry: join(buildDir, "turnlaned.ts") },
     { name: "turnlane", entry: join(ROOT, "apps/cli/src/main.ts") },
@@ -179,6 +193,8 @@ export async function build(
     sizes: result,
     identity,
     extensions: manifests.map((m) => m.id),
+    manifests,
+    release: !!opts.release,
   };
 }
 

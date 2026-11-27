@@ -284,6 +284,31 @@ describe("デーモンに組み込んだ更新確認（M6-12）", () => {
     });
   });
 
+  test("リリースのビルド（公式の配布物）は拡張入りでも確かめる（ADR 0030）", async () => {
+    feed = fakeFeed(() => ({
+      status: 200,
+      json: { version: "99.0.0", url: "https://github.com/o/r" },
+    }));
+    home = mkdtempSync(join(tmpdir(), "turnlane-upd-"));
+    const paths = resolvePaths({ HOME: home }, home);
+    daemon = await startDaemon({
+      paths,
+      logger: nullLogger,
+      port: 0,
+      clock: new FakeClock(Date.now()),
+      ingest: false,
+      calendar: false,
+      summary: false,
+      onboarding: { assumeDone: true },
+      update: { feedUrl: feed.url, firstDelayMs: 60_000, releaseBuild: true },
+      extensions: [fixture],
+      install: { mode: "app", appPath: null, pathVar: "", homebrewCandidates: [] },
+    });
+    await daemon.update.check();
+    expect(feed.seen).toHaveLength(1);
+    expect(daemon.update.status()).toMatchObject({ off: null, available: true });
+  });
+
   test("確認先を TURNLANE_UPDATE_FEED_URL に差し替えたとき（スモーク）は開発時の配置でも確かめる", async () => {
     feed = fakeFeed(() => ({
       status: 200,
@@ -357,11 +382,31 @@ describe("確認しない理由（updateBuildOff）", () => {
     { extensions: 0, mode: "dev" as const, feedOverridden: false, want: "dev_install" },
     { extensions: 2, mode: "dev" as const, feedOverridden: false, want: "custom_build" },
     { extensions: 0, mode: null, feedOverridden: false, want: null },
+    // リリースのビルド（ADR 0030）: 拡張入りでも確認する。開発時の配置なら確認しない
+    { extensions: 1, release: true, mode: "app" as const, feedOverridden: false, want: null },
+    { extensions: 0, release: true, mode: "app" as const, feedOverridden: false, want: null },
+    {
+      extensions: 1,
+      release: true,
+      mode: "dev" as const,
+      feedOverridden: false,
+      want: "dev_install",
+    },
+    {
+      extensions: 1,
+      release: false,
+      mode: "app" as const,
+      feedOverridden: false,
+      want: "custom_build",
+    },
     { extensions: 1, mode: "dev" as const, feedOverridden: true, want: null },
-  ])("拡張 $extensions・配置 $mode・差し替え $feedOverridden → $want", async (c) => {
-    const { updateBuildOff } = await import("@turnlane/core");
-    expect(updateBuildOff(c)).toBe(c.want);
-  });
+  ])(
+    "拡張 $extensions・リリース $release・配置 $mode・差し替え $feedOverridden → $want",
+    async (c) => {
+      const { updateBuildOff } = await import("@turnlane/core");
+      expect(updateBuildOff(c)).toBe(c.want);
+    },
+  );
 
   test("確認先は公開リポジトリの最新リリースの latest.json", async () => {
     const { UPDATE_FEED_URL, releaseZipUrl, parseLatest } = await import("@turnlane/core");

@@ -2,7 +2,7 @@
 
 Official builds are made on the maintainer's Mac with `bun run release`, not in GitHub Actions: the Developer ID certificate and the notarization credentials stay in the local keychain. CI (`.github/workflows/ci.yml`) only runs the tests.
 
-The published build contains only this repository (no extensions). Versions follow [SemVer](https://semver.org/) starting from 0.x; changes are listed in [CHANGELOG.md](../CHANGELOG.md) ([Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)).
+The official build is a release build with an extension built in ([ADR 0015](adr/0015-extension-points-and-separately-licensed-additions.md) decision 2, [ADR 0030](adr/0030-official-release-with-extensions.md)). The extension lives in its own repository; its release script runs `bun run release` here with `--ext <its directory>` and `--check-app <its check script>` (see [With an extension](#with-an-extension)). Without `--ext`, `bun run release` builds this repository alone (forks, development checks). Versions follow [SemVer](https://semver.org/) starting from 0.x; changes are listed in [CHANGELOG.md](../CHANGELOG.md) ([Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)).
 
 ## What gets published
 
@@ -11,7 +11,7 @@ The published build contains only this repository (no extensions). Versions foll
 | GitHub Releases, tag `v<version>` | `Turnlane-<version>.zip` (the notarized, stapled `Turnlane.app`), `Turnlane.zip` (the same file under a fixed name), `latest.json`, `Turnlane-<version>.zip.sha256` |
 | The tap (`homebrew-tap`) | `Casks/turnlane.rb` pointing at the zip, with its sha256 |
 
-The update check in the daemon reads `https://github.com/turnlane/turnlane/releases/latest/download/latest.json` once a day (GitHub redirects that URL to the file attached to the latest non-prerelease release). Builds that include an extension and development installs (`install.json` mode `dev`) never check.
+The update check in the daemon reads `https://github.com/turnlane/turnlane/releases/latest/download/latest.json` once a day (GitHub redirects that URL to the file attached to the latest non-prerelease release). Release builds check whether or not they include an extension (`bun run release` embeds `__TURNLANE_RELEASE__`, ADR 0030). Other builds that include an extension (`build:app --ext` by hand) and development installs (`install.json` mode `dev`) never check.
 
 `Turnlane.zip` is a copy of `Turnlane-<version>.zip` with no version in its name, so `https://github.com/turnlane/turnlane/releases/latest/download/Turnlane.zip` always points at the latest zip (`LATEST_ZIP_URL`). The Download button on the website links there. Like `latest.json`, it skips prereleases. The update check and the cask keep using the versioned URL.
 
@@ -35,6 +35,7 @@ The automatic update can only be tested end to end with a real release: the firs
 
 - macOS on Apple Silicon, Bun 1.4.x, Xcode command line tools, Rust (see `.mise.toml`), `gh` signed in to the account that owns the repository.
 - The Developer ID Application certificate in the login keychain and a notarytool keychain profile ([docs/dev/codesign.md](dev/codesign.md) 5.1–5.2).
+- Run it in the clone of the public repository (the one whose `origin` is GitHub and that has the `v*` tags), with `bun install` done. The tag and the push go to that repository.
 - A local clone of the tap next to this repository, at `../homebrew-tap` (or pass `--tap-dir`).
 
 | Variable | Value |
@@ -60,7 +61,7 @@ Do not write these values into the repository, a script, or a commit.
    bun run release
    ```
 
-   This runs `bun run check`, then `build:app --zip --download-url <the Releases zip URL>` without extensions (signing from the inside out, notarization, staple; output in `out/release/`), and writes to `dist/release/v<version>/`:
+   This runs `bun run check`, then `build:app --zip --download-url <the Releases zip URL>` as a release build with the `--ext` extensions, if any (signing from the inside out, notarization, staple; output in `out/release/`). With `--check-app <script>`, it then runs `bun <script> out/release/Turnlane.app`; a non-zero exit stops here and nothing is written to `dist/` or the tap. Then it writes to `dist/release/v<version>/`:
 
    | File | Use |
    |---|---|
@@ -79,7 +80,7 @@ Do not write these values into the repository, a script, or a commit.
    bun run release --from-app "out/release/.stage-<id>/Turnlane.app"            # or add --publish
    ```
 
-   It runs the same preconditions, skips `bun run check` and the build, and checks the app before using it: it is a directory named `Turnlane.app`, `codesign --verify --deep --strict` passes, it is signed by `TURNLANE_CODESIGN_IDENTITY` (same Team ID), its version is the release version, it has no extensions (Info.plist `TurnlaneExtensions`; apps built before this key only get a warning), `xcrun stapler validate` passes, and `spctl` accepts it. Then it copies the app to `out/release/Turnlane.app`, makes the zip and `latest.json` the same way the build does, and continues with the files, the tap commit, and publishing as below. `--from-app` refuses `--skip-notarize` and `--allow-adhoc`.
+   It runs the same preconditions, skips `bun run check` and the build, and checks the app before using it: it is a directory named `Turnlane.app`, `codesign --verify --deep --strict` passes, it is signed by `TURNLANE_CODESIGN_IDENTITY` (same Team ID), its version is the release version, its extensions (Info.plist `TurnlaneExtensions`) are exactly the `--ext` ones (none without `--ext`; apps built before this key only get a warning when none are expected), `xcrun stapler validate` passes, `spctl` accepts it, and the `--check-app` script passes. Then it copies the app to `out/release/Turnlane.app`, makes the zip and `latest.json` the same way the build does, and continues with the files, the tap commit, and publishing as below. `--from-app` refuses `--skip-notarize` and `--allow-adhoc`.
 4. Publish. `bun run release` prints the commands and runs none of them:
 
    ```sh
@@ -94,7 +95,7 @@ Do not write these values into the repository, a script, or a commit.
 
    The tap is pushed last because the cask points at the release asset. `bun run release --publish` runs the same commands in order and asks before each push or release (answer `y` or `yes`; `--yes` skips the questions). The tag is created only after the push question is answered, so answering anything else leaves no local tag behind. `--publish` refuses `--dry-run` and `--allow-adhoc`.
 
-   **`--publish` does not rebuild.** When `dist/release/v<version>/` from step 3 is there, `bun run release --publish` verifies it and publishes it as it is: all six files present, `Turnlane-<version>.zip` and `Turnlane.zip` identical, their sha256 equal to `latest.json`, the `.sha256` file and the cask, `latest.json`'s version and URL right, `notes.md` equal to the current CHANGELOG section, and the app inside the zip checked like `--from-app` (signature, identity and Team ID, version, stapled, `spctl`, extensions). It prints `using dist/release/v<version> built at <time>`, commits the cask in the tap only if it differs (and pushes a tap commit left unpushed by step 3), and runs the publish commands. If the set fails a check, it says why and only then builds. `--rebuild` forces a new build. Plain `bun run release` refuses to overwrite an existing set unless `--rebuild` is given (a rebuild notarizes again and changes the zip's sha256). `bun run release --dry-run` with an existing set runs the same checks and prints what `--publish` would do.
+   **`--publish` does not rebuild.** When `dist/release/v<version>/` from step 3 is there, `bun run release --publish` verifies it and publishes it as it is: all six files present, `Turnlane-<version>.zip` and `Turnlane.zip` identical, their sha256 equal to `latest.json`, the `.sha256` file and the cask, `latest.json`'s version and URL right, `notes.md` equal to the current CHANGELOG section, and the app inside the zip checked like `--from-app` (signature, identity and Team ID, version, stapled, `spctl`, extensions, `--check-app`). Give the same `--ext` as the build: a set built with other extensions is refused (`was built with extensions (…)`), not rebuilt. It prints `using dist/release/v<version> built at <time>`, commits the cask in the tap only if it differs (and pushes a tap commit left unpushed by step 3), and runs the publish commands. If the set fails a check, it says why and only then builds. `--rebuild` forces a new build. Plain `bun run release` refuses to overwrite an existing set unless `--rebuild` is given (a rebuild notarizes again and changes the zip's sha256). `bun run release --dry-run` with an existing set runs the same checks and prints what `--publish` would do.
 
    The tag goes on the commit the app was built from (`TurnlaneBuild` in the app's Info.plist, `<version>+<sha>`), not on `HEAD`, and the script prints which commit it tags. If that commit is not an ancestor of `main` (the build is not from this history), it refuses.
 5. Check:
@@ -102,6 +103,18 @@ Do not write these values into the repository, a script, or a commit.
    - On a clean macOS account: `brew install --cask turnlane/tap/turnlane`, open Turnlane, and confirm the Gatekeeper dialog says Apple checked it ([docs/dev/codesign.md](dev/codesign.md) 5.5).
    - `brew audit --cask --online turnlane/tap/turnlane` and `brew livecheck --cask turnlane/tap/turnlane`.
      Homebrew 6+ refuses to load a cask from an untrusted tap for these commands, so on the maintainer's Mac run `brew trust turnlane/tap` once (`brew untrust turnlane/tap` undoes it). Users do not need this: a fully qualified `brew install --cask turnlane/tap/turnlane` trusts that cask by itself ([Tap Trust](https://docs.brew.sh/Tap-Trust)).
+
+### With an extension
+
+The extension's repository has a release script that adds `--ext` and `--check-app` and passes every other argument through, so the steps above are the same with that script in place of `bun run release`. Its documentation has the exact commands. What changes:
+
+- Before `bun run release`, the script checks its own tree (on its main branch, nothing uncommitted), runs its own `bun run check`, and runs this repository's `scripts/audit-public.ts` (tree and history, with the extension's deny list) and `scripts/check-names.ts` in the release clone. It also checks that the release clone has the same tree as the checkout the extension was tested against.
+- The build includes the extension's daemon and web parts, and the extension's usage descriptions (`usage` in its `extension.json`) go into `Turnlane.app`'s Info.plist. `checkBundle` checks them.
+- The `--check-app` script reads the built app (it must not change it) and decides what has to be in the build and what must not be (for example, development endpoints). It runs again on `--from-app` and on a reused set.
+- After a stapling failure, the hint prints `--from-app` with the same `--ext`; run it through the extension's script.
+- Keep the extension's commit with the release (the script prints it; tag it in the extension's repository).
+
+`bun run release --dry-run --ext <dir> --check-app <script>` prints the build line with the extension and the check.
 
 ### Development check (no Developer ID)
 
@@ -144,6 +157,8 @@ brew untap turnlane-check/tmp
 | `stapler staple failed` (Error 73 / 65) | Notarization was Accepted, but the ticket is not on Apple's servers yet. The script waits and retries for up to 30 minutes (the 0.7.1 and 0.7.2 releases needed longer). If it still fails, the error prints the submission ID and the work folder (`out/release/.stage-*`, kept). Do not run the release again (it rebuilds, notarizes again and usually hits the same wait). Instead, wait a few minutes, staple by hand (`xcrun stapler staple "<stage>/Turnlane.app"`, then `xcrun stapler validate "<stage>/Turnlane.app"`), and continue from that app: `bun run release --from-app "<stage>/Turnlane.app" --tap-dir <tap>` (add `--dry-run` first to check it, or `--publish` to publish). Then `rm -rf "<stage>"`. Other stapler errors stop at once. |
 | `notarytool submit failed` | Check the profile: `xcrun notarytool history --keychain-profile "$TURNLANE_NOTARY_PROFILE"`. |
 | After the tap commit, before publishing | Run `bun run release --publish`: it reuses `dist/release/v<version>/` after checking it (no rebuild) and pushes the tap commit. Only if you really need a new build: undo the local tap commit (`git -C ../homebrew-tap reset --hard HEAD~1`, only if it was not pushed) and run with `--rebuild`. A rebuild notarizes again and changes the zip's sha256, so the cask is regenerated. |
+| `--check-app … failed` | The extension's check found something in the app that must not be there, or missed something that must be. Nothing was written to `dist/` or the tap. Fix it in the extension's repository, commit, and run again. |
+| `… was built with extensions (…), but this run has …` | The set in `dist/` was built with other `--ext` than this run (for example `bun run release --publish` here, without the extension's script). Run the same way as the build. Only to build again on purpose: `--rebuild`. |
 | `--publish` says the set `cannot be reused` | It lists what did not match (a missing file, different hashes, an old `notes.md`, the app's signature or staple) and then builds a new set. To avoid the rebuild, fix the cause (for example restore the files from step 3) and run `--publish` again. |
 | `--publish` says the build commit `is not an ancestor of main` / `is not in this repository` | The set was built from another history (a branch, or a commit that was rewritten). Check out the `main` it was built from, or build a new set with `--rebuild`. |
 | `git tag` done, push failed | Run `bun run release --publish` again: a tag that exists only locally (not on origin) and points at the build commit is reused (`tag v<version> already exists locally on <sha> (not pushed), continuing`) and the `git tag` step is skipped. If the local tag points at another commit, the script refuses and prints `git tag -d v<version>`; run it and try again. If the tag is already on origin, the release was published or half-published: see the rows below. |

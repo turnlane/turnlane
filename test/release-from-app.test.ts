@@ -55,6 +55,20 @@ describe("parseReleaseArgs", () => {
     expect(parseReleaseArgs(["--tap-dir"]).errors).toEqual(["--tap-dir needs a path"]);
     expect(parseReleaseArgs([])).toMatchObject({ fromApp: null, tapDir: null, errors: [] });
   });
+
+  test("--ext is repeatable and needs a path; --check-app takes a script", () => {
+    expect(
+      parseReleaseArgs(["--ext", "/x/a", "--dry-run", "--ext", "/x/b", "--check-app", "/x/c.ts"]),
+    ).toMatchObject({ ext: ["/x/a", "/x/b"], checkApp: "/x/c.ts", dryRun: true, errors: [] });
+    expect(parseReleaseArgs([])).toMatchObject({ ext: [], checkApp: null });
+    expect(parseReleaseArgs(["--ext"]).errors).toEqual(["--ext needs the path to an extension"]);
+    expect(parseReleaseArgs(["--ext", "--publish"]).errors).toEqual([
+      "--ext needs the path to an extension",
+    ]);
+    expect(parseReleaseArgs(["--check-app"]).errors).toEqual([
+      "--check-app needs the path to a script",
+    ]);
+  });
 });
 
 const ok = (stdout = ""): ExecResult => ({ code: 0, stdout, stderr: "" });
@@ -72,13 +86,17 @@ const good = (): FromAppResults => ({
   stapler: ok("The validate action worked!\n"),
   spctl: { code: 0, stdout: "", stderr: `${APP}: accepted\nsource=Notarized Developer ID\n` },
 });
-const check = (results: FromAppResults, o: Partial<{ app: string; isDirectory: boolean }> = {}) =>
+const check = (
+  results: FromAppResults,
+  o: Partial<{ app: string; isDirectory: boolean; extensions: string[] }> = {},
+) =>
   checkFromApp({
     app: o.app ?? APP,
     isDirectory: o.isDirectory ?? true,
     identity: ID,
     version: "0.7.2",
     results,
+    ...(o.extensions ? { extensions: o.extensions } : {}),
   });
 
 describe("checkFromApp", () => {
@@ -124,13 +142,34 @@ describe("checkFromApp", () => {
     ]);
   });
 
-  test("extensions: recorded ones refuse; a missing key (older build) is a warning", () => {
-    expect(check({ ...good(), extensions: ok("example-ext\n") }).errors).toEqual([
-      "the app includes extensions (example-ext); a release must not",
+  test("extensions without --ext: recorded ones refuse; a missing key (older build) is a warning", () => {
+    expect(check({ ...good(), extensions: ok("example\n") }).errors).toEqual([
+      "the app includes extensions (example); a release without --ext must not",
     ]);
     const old = check({ ...good(), extensions: fail("Could not extract value") });
     expect(old.errors).toEqual([]);
     expect(old.warnings.join("\n")).toContain("could not check for extensions");
+  });
+
+  test("extensions with --ext: exactly the given ones (any order); a missing key is an error", () => {
+    const withExt = { ...good(), extensions: ok("example\n") };
+    expect(check(withExt, { extensions: ["example"] })).toEqual({ errors: [], warnings: [] });
+    expect(
+      check({ ...good(), extensions: ok("two,example\n") }, { extensions: ["example", "two"] })
+        .errors,
+    ).toEqual([]);
+    expect(check(good(), { extensions: ["example"] }).errors).toEqual([
+      "the app includes extensions (none), not the ones given with --ext (example)",
+    ]);
+    expect(
+      check({ ...good(), extensions: ok("other\n") }, { extensions: ["example"] }).errors,
+    ).toEqual(["the app includes extensions (other), not the ones given with --ext (example)"]);
+    expect(
+      check({ ...good(), extensions: fail("Could not extract value") }, { extensions: ["example"] })
+        .errors,
+    ).toEqual([
+      "could not check the extensions: the app has no TurnlaneExtensions key (expected example)",
+    ]);
   });
 
   test("not stapled: refuse and print the staple command", () => {
@@ -174,8 +213,12 @@ describe("dry-run plan and the staple hint", () => {
 
   test("the kept-stage hint tells how to continue from the stapled app", () => {
     const h = stapleResumeHint("/r/out/release/.stage-abc");
-    expect(h).toContain('bun run release --from-app "/r/out/release/.stage-abc/Turnlane.app"');
+    expect(h).toContain('bun run release --from-app "/r/out/release/.stage-abc/Turnlane.app" [');
     expect(h).toContain('rm -rf "/r/out/release/.stage-abc"');
+    // a build with extensions repeats its --ext
+    expect(stapleResumeHint("/r/out/release/.stage-abc", ["/e/one"])).toContain(
+      'bun run release --from-app "/r/out/release/.stage-abc/Turnlane.app" --ext "/e/one" [',
+    );
   });
 });
 

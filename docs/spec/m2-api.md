@@ -1194,6 +1194,7 @@ interface SearchEvent {
 | マイグレーション | テーブル名は `ext_<id>_`。本体の `__migrations`・`user_version` とは別に `__ext_migrations(ext, id, seq, applied_at)` で管理する。本体のテーブルを作り替える文は受け付けない（起動しない）。拡張を組み込んだビルドで使った DB を拡張なしで開いても動く |
 | ルート | `/api/ext/<id>/*`。認証・no-store・操作の記録は本体の `/api` と同じ。型付きクライアント（`AppType`）には入らない |
 | 版 | `EXT_API_VERSION` は 2（2026-10-14。D-192 で `morningSteps` / `shutdownSteps` / `useStepFoot` / `nextStep` / `morning.claim` を消し、`todayNotices` と `ExtTaskOrigin.primary` を足した互換を壊す変更。ADR 0017） |
+| 許可の説明（`extension.json` の `usage`） | `{ "NS…UsageDescription": "<文>" }`。`build:app` が Turnlane.app の Info.plist に入れ、`checkBundle` で確かめる（デーモンの許可は責任のあるアプリの Turnlane.app に帰属するため）。本体が入れる説明（カレンダー・オートメーション）は上書きできない。2 つの拡張が同じキーに違う文を書けば組み立てない（ADR 0030） |
 | start / stop | デーモンの起動の最後と停止の最初 |
 | 部品（ExtDeps） | DB（拡張のテーブルだけ書く）・時計・設定・SSE・タスク（add_task と同じ。変える・消す・完了の取り消し・時間ブロック）・自分の番の一覧・起動（ADR 0014。`trigger` を指定できる。捨てる）・在席・カレンダー（busy・空き枠・予定の事実）・通知の保留・確認支援（差分の中身）・AI の1回の実行（日報の要約と同じ起動。応答の形・アカウント）・スリープさせない（`caffeinate -i -w <pid>`。ディスプレイは止めない）・電源とふたの状態・Claude の利用枠・AI の作業の記録を範囲で読む・次の指示と答え・1 日のビュー（ADR 0024）・図つきの問いを読む・答える（ADR 0025） |
 | 予定の事実 `calendar.events(from, to)` | busy な時刻付きの予定（終日・取り消し・自分の時間ブロックを除く）を開始の順に `{ id, start, end, meeting }`。`meeting` は集中モードの対象（参加者か会議リンク。`isFocusTarget` の meetings）と同じ。題名・場所・参加者は渡さない |

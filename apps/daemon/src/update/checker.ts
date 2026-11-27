@@ -87,7 +87,7 @@ export interface UpdateCheckerOptions {
   /** 入れ方（M6-17。homebrew なら brew upgrade を案内）。省略時は dev */
   channel?: () => "homebrew" | "download" | "dev";
   /**
-   * ビルドと配置で決まる「確認しない」理由（core の updateBuildOff。拡張を組み込んだビルド・開発時の配置）。
+   * ビルドと配置で決まる「確認しない」理由（core の updateBuildOff。リリース以外の拡張を組み込んだビルド・開発時の配置）。
    * 値があれば設定に関わらず接続のコードを通らない。省略時は null
    */
   buildOff?: Exclude<UpdateOffReason, "setting"> | null;

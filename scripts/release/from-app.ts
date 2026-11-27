@@ -18,6 +18,13 @@ export interface ReleaseArgs {
   rebuild: boolean;
   tapDir: string | null;
   fromApp: string | null;
+  /** `--ext <dir>` (repeatable): extensions built into the release (ADR 0015). Empty: a build of this repository only */
+  ext: string[];
+  /**
+   * `--check-app <script>`: a Bun script run as `bun <script> <Turnlane.app>` on the app before it is used (the built
+   * one, the --from-app one, and the one inside a reused zip). A non-zero exit stops the release. It must only read
+   */
+  checkApp: string | null;
   errors: string[];
 }
 
@@ -40,8 +47,16 @@ export function parseReleaseArgs(args: readonly string[]): ReleaseArgs {
     rebuild: has("--rebuild"),
     tapDir: val("--tap-dir") ?? null,
     fromApp: val("--from-app") ?? null,
+    ext: args.flatMap((a, i) => {
+      const v = args[i + 1];
+      return a === "--ext" && v && !v.startsWith("--") ? [v] : [];
+    }),
+    checkApp: val("--check-app") ?? null,
     errors,
   };
+  if (args.filter((a) => a === "--ext").length !== r.ext.length)
+    errors.push("--ext needs the path to an extension");
+  if (has("--check-app") && !r.checkApp) errors.push("--check-app needs the path to a script");
   if (r.publish && (r.dryRun || r.allowAdhoc))
     errors.push("--publish cannot be combined with --dry-run or --allow-adhoc");
   if (has("--tap-dir") && !r.tapDir) errors.push("--tap-dir needs a path");
@@ -96,8 +111,9 @@ export function teamOf(identity: string): string | null {
  * - `codesign --verify --deep --strict` passes
  * - signed by the configured identity (the first Authority line, and the TeamIdentifier when the identity names one)
  * - CFBundleShortVersionString is the release version
- * - no extensions: Info.plist `TurnlaneExtensions` (written by build:app) is empty. Apps built before that key existed
- *   cannot be checked: a warning (the release build never passes --ext)
+ * - the extensions: Info.plist `TurnlaneExtensions` (written by build:app) lists exactly the expected ones (`--ext`; none
+ *   when not given). Apps built before that key existed cannot be checked: a warning when none are expected, an error
+ *   when some are
  * - `xcrun stapler validate` passes (otherwise print the staple command)
  * - `spctl --assess --type execute` accepts it
  */
@@ -107,6 +123,8 @@ export function checkFromApp(o: {
   identity: string;
   version: string;
   results: FromAppResults;
+  /** The extension ids the release expects (from `--ext`). Default: none */
+  extensions?: readonly string[];
 }): { errors: string[]; warnings: string[] } {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -129,12 +147,23 @@ export function checkFromApp(o: {
   }
   const v = r.version.code === 0 ? r.version.stdout.trim() : null;
   if (v !== o.version) errors.push(`app version ${v ?? "(unreadable)"} != ${o.version}`);
+  const want = [...(o.extensions ?? [])].sort().join(",");
   if (r.extensions.code === 0) {
     const ext = r.extensions.stdout.trim();
-    if (ext) errors.push(`the app includes extensions (${ext}); a release must not`);
-  } else
+    const got = ext.split(",").filter(Boolean).sort().join(",");
+    if (got !== want)
+      errors.push(
+        want
+          ? `the app includes extensions (${got || "none"}), not the ones given with --ext (${want})`
+          : `the app includes extensions (${ext}); a release without --ext must not`,
+      );
+  } else if (want)
+    errors.push(
+      `could not check the extensions: the app has no TurnlaneExtensions key (expected ${want})`,
+    );
+  else
     warnings.push(
-      "could not check for extensions: the app has no TurnlaneExtensions key (built before build:app recorded it). The release build never passes --ext; make sure this app came from `bun run release`.",
+      "could not check for extensions: the app has no TurnlaneExtensions key (built before build:app recorded it). The release build without --ext includes none; make sure this app came from `bun run release`.",
     );
   if (r.stapler.code !== 0)
     errors.push(

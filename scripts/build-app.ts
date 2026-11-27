@@ -12,7 +12,8 @@
  *     Library/LaunchAgents/dev.turnlane.calendar-helper.plist
  *     Info.plist                                       用途の説明・LSMinimumSystemVersion 14.0・TurnlaneBuild
  *
- * - --ext は scripts/build.ts と同じ（ADR 0015。汎用の口。指定が無ければ公開のビルド）
+ * - --ext は scripts/build.ts と同じ（ADR 0015。汎用の口。指定が無ければ拡張の無いビルド）。拡張の extension.json の
+ *   usage（許可の説明）は Info.plist に入れる。`bun run release` は release: true でリリースのビルドにする（ADR 0030）
  * - 版はルートの package.json（scripts/version.ts）。アプリ・ヘルパ・turnlaned・turnlane・latest.json が同じ値になる
  * - 署名は内側から: Helpers の 2 つ（build.ts。hardened runtime・allow-jit）→ ヘルパの .app（build-app.sh）→
  *   Turnlane.app（ここ）。証明書は TURNLANE_CODESIGN_IDENTITY（無ければ ad-hoc の -）
@@ -39,7 +40,7 @@ import { basename, join, resolve } from "node:path";
 import { bundleAgentPlist } from "../apps/daemon/src/launchd/plist.ts";
 import { parseLatest } from "../packages/core/src/update.ts";
 import { build, codesignIdentity, signCommand } from "./build.ts";
-import { extArgs } from "./ext-manifest.ts";
+import { extArgs, mergeUsage } from "./ext-manifest.ts";
 import {
   codesignFailureHint,
   describeSpctl,
@@ -77,7 +78,7 @@ export const AGENTS = [
   },
 ] as const;
 
-const USAGE: Record<string, string> = {
+export const USAGE: Record<string, string> = {
   NSCalendarsFullAccessUsageDescription:
     "Turnlane shows your calendar events next to your tasks and AI work, and does not count AI waits during your meetings as idle time. Turnlane does not send events to any server.",
   NSAppleEventsUsageDescription:
@@ -218,6 +219,8 @@ export function checkBundle(
     signature?: boolean;
     runVersion?: boolean;
     distribution?: boolean;
+    /** 拡張の許可の説明（Info.plist に入っていること） */
+    usage?: Record<string, string>;
   } = {},
 ): string[] {
   const problems: string[] = [];
@@ -253,6 +256,8 @@ export function checkBundle(
     if (plistGet(info, "LSMinimumSystemVersion") !== "14.0")
       problems.push("Info.plist: LSMinimumSystemVersion");
     for (const k of Object.keys(USAGE)) if (!plistGet(info, k)) problems.push(`Info.plist: ${k}`);
+    for (const [k, text] of Object.entries(o.usage ?? {}))
+      if (plistGet(info, k) !== text) problems.push(`Info.plist: ${k} (extension)`);
     const v = plistGet(info, "CFBundleShortVersionString");
     const helperV = plistGet(
       join(app, `Contents/Library/LoginItems/${HELPER_APP}/Contents/Info.plist`),
@@ -347,13 +352,17 @@ export function keepSymbols(from: string, outDir: string): string | null {
 /** The extensions built into the app (Info.plist `TurnlaneExtensions`, comma-separated; empty for a public build) */
 export const EXTENSIONS_KEY = "TurnlaneExtensions";
 
-/** The hint printed when stapling kept failing: staple by hand, then continue the release from the kept app */
-export function stapleResumeHint(stage: string): string {
+/**
+ * The hint printed when stapling kept failing: staple by hand, then continue the release from the kept app. A build
+ * with extensions repeats its `--ext` (the release checks that the app has the same extensions)
+ */
+export function stapleResumeHint(stage: string, ext: readonly string[] = []): string {
   const app = join(stage, APP_NAME);
+  const extArgsText = ext.map((d) => ` --ext "${d}"`).join("");
   return [
     `The work folder was kept so you can staple by hand: ${stage}`,
     "After a successful staple and validate, continue the release from that app (no rebuild, no new notarization):",
-    `  bun run release --from-app "${app}" [--tap-dir <tap>] [--publish]`,
+    `  bun run release --from-app "${app}"${extArgsText} [--tap-dir <tap>] [--publish]`,
     `Then delete the work folder: rm -rf "${stage}"`,
   ].join("\n");
 }
@@ -461,6 +470,8 @@ export async function buildApp(o: {
   zip?: { downloadUrl: string } | null;
   debugWebview?: boolean;
   skipNotarize?: boolean;
+  /** リリースのビルド（`bun run release` だけ。scripts/build.ts の release） */
+  release?: boolean;
 }) {
   const outDir = resolve(o.outDir ?? join(ROOT, "out", "app"));
   const identity = codesignIdentity() ?? "-";
@@ -484,7 +495,10 @@ export async function buildApp(o: {
       identity,
       ...(o.ext ? { ext: o.ext } : {}),
       ...(o.skipWeb ? { skipWeb: true } : {}),
+      ...(o.release ? { release: true } : {}),
     });
+    // 拡張の許可の説明（本体の説明は上書きさせない）
+    const extUsage = mergeUsage(b.manifests, Object.keys(USAGE));
     if (b.version !== buildId) throw new Error(`version mismatch: ${b.version} != ${buildId}`);
     // 2. カレンダーヘルパ（版を書き込んで署名）
     const env = { TURNLANE_CODESIGN_IDENTITY: identity };
@@ -518,7 +532,7 @@ export async function buildApp(o: {
     // 組み込んだ拡張（公開のビルドは空）。release --from-app が拡張の無いビルドかを確かめる
     plistSet(info, EXTENSIONS_KEY, b.extensions.join(","));
     plistSet(info, "LSMinimumSystemVersion", "14.0");
-    for (const [k, v] of Object.entries(USAGE)) plistSet(info, k, v);
+    for (const [k, v] of Object.entries({ ...USAGE, ...extUsage })) plistSet(info, k, v);
     // Web Inspector 入りのお試し版の目印（見分けるため）
     if (o.debugWebview) plistSet(info, "TurnlaneDebugWebview", "1");
 
@@ -535,6 +549,7 @@ export async function buildApp(o: {
       signature: true,
       runVersion: true,
       distribution,
+      usage: extUsage,
     });
     if (problems.length > 0) throw new Error(`bundle check failed:\n- ${problems.join("\n- ")}`);
 
@@ -547,7 +562,7 @@ export async function buildApp(o: {
         // 公証は通って staple だけ落ちたときは、手でやり直せるよう作業フォルダを残す
         if (e instanceof StapleError) {
           keepStage = true;
-          throw new Error(`${e.message}\n${stapleResumeHint(stage)}`);
+          throw new Error(`${e.message}\n${stapleResumeHint(stage, o.ext ?? [])}`);
         }
         throw e;
       }
@@ -570,6 +585,7 @@ export async function buildApp(o: {
       build: buildId,
       identity,
       extensions: b.extensions,
+      release: b.release,
       zip: zipPath,
       debugWebview: !!o.debugWebview,
       notarized,
