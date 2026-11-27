@@ -9,10 +9,11 @@
  *   notifications/cancelled で、その呼び出しを取り消す（応答は送らない）
  */
 import { createInterface } from "node:readline";
-import { baseUrl, readToken, type TurnlanePaths, VERSION } from "@turnlane/core";
+import { baseUrl, offTurnState, readToken, type TurnlanePaths, VERSION } from "@turnlane/core";
 import type {
   BoardResponse,
   InboxResponse,
+  OffTurn,
   QueueResponse,
   ReportResponse,
   TaskDetailResponse,
@@ -365,19 +366,35 @@ export const TOOLS: Tool[] = [
   {
     name: "get_ai_work",
     description:
-      "AI work items (title, status, AI time) for a date. No conversation text is stored.",
+      "AI work items (title, status, AI time) for a date. No conversation text is stored. " +
+      "An item that is not on the user's Your turn is never returned as your_turn or needs_input: it is done with a reason " +
+      "(handled = the user already dealt with it; grace = it asked and becomes Your turn after the grace period; " +
+      "pr_open, edits or hook:stop = the AI finished). To tell the user how many items wait on them, use get_today or list_your_turn.",
     inputSchema: { type: "object", properties: { date: { type: "string" } } },
     run: async (a, ctx) => {
       const date = str(a.date) ?? (await today(ctx));
       const r = await api<{
-        days: { items: { title: string | null; status: string; aiMs: number }[] }[];
+        days: {
+          items: {
+            title: string | null;
+            status: string;
+            reason: string | null;
+            offTurn?: OffTurn;
+            aiMs: number;
+          }[];
+        }[];
       }>(ctx, "GET", `/api/work-items?date=${date}&days=1`);
       return {
-        items: (r.data.days[0]?.items ?? []).map((x) => ({
-          title: x.title,
-          status: x.status,
-          ai_min: Math.round(x.aiMs / 60_000),
-        })),
+        items: (r.data.days[0]?.items ?? []).map((x) => {
+          // 自分の番に無い your_turn・needs_input は完了の側の状態と理由（ADR 0028 の offTurn。画面・CLI と同じ判定）
+          const s = x.offTurn ? offTurnState(x) : null;
+          return {
+            title: x.title,
+            status: s?.status ?? x.status,
+            ...(s ? { reason: s.reason } : {}),
+            ai_min: Math.round(x.aiMs / 60_000),
+          };
+        }),
       };
     },
   },

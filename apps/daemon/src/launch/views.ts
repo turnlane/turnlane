@@ -1,10 +1,12 @@
 /**
  * タスクに付く「頼んだ AI」（D-107。plan §B.2）: タスクごとに最後の依頼1件と、その状態（core の taskAiState）。
- * 紐づいたセッションの最後のターンの AI 項目（統合されていれば統合先）の状態と、タスクに付いた開いている自分の番から決める
+ * 紐づいたセッションの最後のターンの AI 項目（統合されていれば統合先）の状態と、タスクに付いた開いている自分の番から決める。
+ * AI 項目が自分の番に無い your_turn・needs_input なら、画面と同じ `offTurn`（ADR 0028）を付ける（state は変えない）
  */
 import type { Database } from "bun:sqlite";
 import { taskAiState } from "@turnlane/core";
 import type { AiLaunchTool, TaskAiView, WorkItemStatus } from "@turnlane/core/api";
+import { type OffTurnMap, offTurnFor } from "../derive/off-turn.ts";
 import { blockerOf } from "../derive/views.ts";
 
 interface Row {
@@ -77,9 +79,13 @@ export function aiByTask(db: Database, taskIds?: readonly string[]): Map<string,
   const fuQ = db.query<{ id: string; kind: string }, [string]>(
     "SELECT id, kind FROM follow_up WHERE task_id = ? AND status IN ('open', 'snoozed') AND deleted_at IS NULL ORDER BY trigger_at DESC LIMIT 1",
   );
+  // 自分の番に無い訳（ADR 0028）。your_turn・needs_input の AI 項目があるときだけ 1 回読む
+  let off: OffTurnMap | null = null;
   for (const [taskId, r] of last) {
     const wiId = r.status === "linked" ? launchWorkItem(db, r.session_id) : null;
     const w = wiId ? wiQ.get(wiId) : null;
+    if (w && (w.status === "your_turn" || w.status === "needs_input")) off ??= offTurnFor(db);
+    const offTurn = wiId ? off?.get(wiId) : undefined;
     const fu = fuQ.get(taskId) ?? null;
     const state = taskAiState({
       status: r.status,
@@ -113,6 +119,7 @@ export function aiByTask(db: Database, taskIds?: readonly string[]): Map<string,
         r.exit_code !== null && r.exit_after_ms !== null
           ? { code: r.exit_code, afterMs: r.exit_after_ms }
           : null,
+      ...(offTurn ? { offTurn } : {}),
     });
   }
   return out;

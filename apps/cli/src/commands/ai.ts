@@ -1,7 +1,7 @@
 /**
  * turnlane ai / turnlane queue / turnlane sources / turnlane rederive / turnlane reingest（phase0-plan 3.6、M1-12）。デーモンの API を呼ぶだけ。
  */
-import { taskDisplayTitle } from "@turnlane/core";
+import { offTurnState, taskDisplayTitle } from "@turnlane/core";
 import type { AiDaysView, QueueItem, SourceView } from "@turnlane/daemon";
 import { callApi, daemonHealth } from "../client.ts";
 import type { CliEnv } from "../env.ts";
@@ -33,6 +33,8 @@ const STATUS_LABEL: Record<"en" | "ja", Record<string, string>> = {
     your_turn: "YOUR TURN",
     done: "done",
     limit: "LIMIT",
+    handled: "Handled",
+    ai_done: "AI done",
   },
   ja: {
     needs_input: "ブロック中",
@@ -41,13 +43,36 @@ const STATUS_LABEL: Record<"en" | "ja", Record<string, string>> = {
     your_turn: "自分の番",
     done: "完了",
     limit: "利用上限",
+    handled: "対応済み",
+    ai_done: "AI 完了",
   },
 };
 
 const statusLabel = (s: string) => STATUS_LABEL[lang()][s] ?? s;
-/** 利用枠の上限待ち（状態は done・理由 rate_limit）は「完了」と出さない */
-const itemLabel = (x: { status: string; reason: string | null }) =>
-  statusLabel(x.status === "done" && x.reason === "rate_limit" ? "limit" : x.status);
+/**
+ * 項目の札。利用枠の上限待ち（状態は done・理由 rate_limit）は「完了」と出さない。自分の番に無い your_turn・needs_input は
+ * 画面と同じ言葉（ADR 0028 の offTurn）: 人が対応を済ませた（handled）は「対応済み」、AI 完了（ai_done）は「AI 完了」、
+ * 猶予中（grace）は状態のまま（画面も自分の番・ブロック中の印に猶予を添える）
+ */
+const itemLabel = (x: AiDaysView["days"][number]["items"][number]) => {
+  if (x.offTurn === "handled") return statusLabel("handled");
+  if (x.offTurn === "ai_done") return statusLabel("ai_done");
+  return statusLabel(x.status === "done" && x.reason === "rate_limit" ? "limit" : x.status);
+};
+
+/**
+ * `turnlane ai --json` の形: MCP の get_ai_work と同じく、自分の番に無い your_turn・needs_input を完了の側の状態と理由にする
+ * （core の offTurnState。handled / grace / AI 完了の理由）。offTurn は残す。ほかの欄は GET /api/work-items のまま
+ */
+export function aiJson(v: AiDaysView): AiDaysView {
+  return {
+    ...v,
+    days: v.days.map((d) => ({
+      ...d,
+      items: d.items.map((x) => (x.offTurn ? { ...x, ...offTurnState(x) } : x)),
+    })),
+  };
+}
 
 /** turnlane ai [--date YYYY-MM-DD | --days N] [--json] */
 export async function aiCommand(
@@ -68,7 +93,7 @@ export async function aiCommand(
   }
   const v = res.data;
   if (o.json) {
-    env.out(JSON.stringify(v));
+    env.out(JSON.stringify(aiJson(v)));
     return 0;
   }
   for (const d of v.days) {

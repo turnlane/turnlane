@@ -1,4 +1,5 @@
 /** タスクから AI に頼む（D-107・D-109 の無料の部分。m2-api 27章、plan §B）の API の型 */
+import type { OffTurn } from "./board.ts";
 import type { EpochMs } from "./common.ts";
 import type { ErrorKind } from "./work-items.ts";
 
@@ -49,6 +50,11 @@ export interface TaskAiView {
   unlinkedReason?: "exited" | "untrusted" | "no_session" | null;
   /** turnlane ai run が知らせた AI の CLI の終わり（終了コードと、始めてから終わるまでの ms）。終わっていなければ null（任意） */
   exit?: { code: number; afterMs: number } | null;
+  /**
+   * 紐づいた AI 項目が your_turn・needs_input なのに自分の番に無いとき、その訳（AiItemSummary.offTurn と同じ。ADR 0028）。
+   * state は今までどおり作業項目の状態から決めた値。画面は handled を「対応済み」と完了の薄い色で出す。古い応答には無い（任意）
+   */
+  offTurn?: OffTurn;
 }
 
 export interface AiTemplateView {

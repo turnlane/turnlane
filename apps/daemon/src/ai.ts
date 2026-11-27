@@ -40,7 +40,7 @@ import {
   withChange,
 } from "./derive/away.ts";
 import { liveItems } from "./derive/live.ts";
-import { offTurnMap, withOffTurn } from "./derive/off-turn.ts";
+import { offTurnMap, provideOffTurn, withOffTurn } from "./derive/off-turn.ts";
 import { UserOps } from "./derive/ops.ts";
 import { DeriveRunner } from "./derive/runner.ts";
 import {
@@ -413,6 +413,8 @@ export function createAiSystem(o: AiOptions): AiSystem {
       runner.sessionWaits(),
       new Set(askService.facts().open.keys()),
     );
+  // 頼んだタスクの AI の札（TaskAiView。launch/views.ts の aiByTask）も同じ値を読む
+  provideOffTurn(o.sqlite, offTurn);
   const deps: AiDeps = {
     asks: askService,
     hookWaits,
@@ -422,7 +424,8 @@ export function createAiSystem(o: AiOptions): AiSystem {
       const s = settings();
       const now = o.clock.now();
       const to = date ?? toLocalDate(now, s.tz, s.dayBoundary);
-      return aiDays(o.sqlite, s, now, addDays(to, -(days - 1)), days);
+      // CLI（turnlane ai）・MCP（get_ai_work）も画面と同じ offTurn を読む（ADR 0028 の追記）
+      return aiDays(o.sqlite, s, now, addDays(to, -(days - 1)), days, offTurn());
     },
     detail: (id) => {
       const d0 = workItemDetail(o.sqlite, id, settings(), o.clock.now(), o.hub.rev);

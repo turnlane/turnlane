@@ -17,6 +17,7 @@ import { aiHoverOf } from "../src/components/AiHoverCard.tsx";
 import { dayAiBlocks } from "../src/day/layout.ts";
 import { en } from "../src/i18n/en.ts";
 import { ja } from "../src/i18n/ja.ts";
+import { taskAiLabel } from "../src/launch/TaskAiLine.tsx";
 import { aiHeadOf } from "../src/panel/ai-state.ts";
 
 const MIN = 60_000;
@@ -145,5 +146,36 @@ describe("AI の画面の札と言葉", () => {
     const src = readFileSync(join(import.meta.dir, "../src/panel/ai-state.ts"), "utf8");
     expect(src).toContain("shownItem(d.workItem)");
     expect(src).not.toMatch(/useQueue/);
+  });
+});
+
+describe("頼んだタスクの AI の札（TaskAiView）", () => {
+  test("今の待ちのタスクを人が閉じた（offTurn が handled）: 完了の印・薄い色で「対応済み」", () => {
+    for (const state of ["your_turn", "needs_input"] as const)
+      expect(taskAiLabel({ state, offTurn: "handled" }, false)).toEqual({
+        kind: "handled",
+        icon: "done",
+        key: "status.handled",
+        quiet: true,
+      });
+  });
+  test("タスクの無い待ち（offTurn なし）・猶予中・AI 完了は今までどおり", () => {
+    expect(taskAiLabel({ state: "needs_input" }, false)).toMatchObject({
+      kind: "needs_input",
+      icon: "needs_input",
+      key: "launch.state.needs_input",
+      quiet: false,
+    });
+    expect(taskAiLabel({ state: "your_turn", offTurn: "grace" }, false)).toMatchObject({
+      kind: "your_turn",
+      key: "launch.state.your_turn",
+    });
+    expect(taskAiLabel({ state: "done_check", offTurn: "ai_done" }, false)).toMatchObject({
+      kind: "done_check",
+      key: "launch.state.done_check",
+    });
+  });
+  test("片付けの途中は対応済みより先", () => {
+    expect(taskAiLabel({ state: "your_turn", offTurn: "handled" }, true).kind).toBe("cleaning");
   });
 });

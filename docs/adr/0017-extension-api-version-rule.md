@@ -58,3 +58,7 @@
 
 - `ExtDeps.graceQueue()`（新しいメソッド）
 - `AiItemSummary.offTurn?`（`day.get` が返す AI の作業の帯の項目の任意のフィールド。既存の `status`・`reason` の値と意味は変えない）
+
+## 追記（2026-11-27）: 頼んだタスクの AI と AI の作業の一覧の offTurn は版を上げない
+
+`TaskAiView.offTurn?`（頼んだタスクの AI。拡張に渡す型の任意のフィールド）と、`GET /api/work-items` の項目の `offTurn?` を足した。決定 1 の「拡張に渡す型に任意のフィールドを足す」に当たるので `EXT_API_VERSION` は 2 のまま。`state`・`status` の値と意味は変えない。中身は [ADR 0028](./0028-shown-state-off-turn.md) の追記。

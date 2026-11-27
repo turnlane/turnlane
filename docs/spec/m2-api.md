@@ -44,7 +44,7 @@ M2（ボード UI）で画面が読む API、更新の配信（SSE）、タス�
 **B を推奨する理由**: (1) 週ボードの1日分は予定・タスク・時間ブロック・実績・AI 区間・待ち区間・勤務時間・容量が互いに参照し合う（応答区間 ↔ 待ち区間、自分の番のタスクを Unscheduled から外す、容量は予定と時間ブロックの差し引き）ので、結合をサーバーの1か所で行い、同じ読み取りトランザクションで返す方が描画の食い違いが起きない。(2) YOUR TURN は日付に関係なく7か所以上で使うため、集約に埋めると同じデータが複数のキャッシュに入り、片方だけ古くなる（キューで完了したのに帯に残る）。1つのキー `["queue"]` に集めると楽観的更新も1か所で済む。(3) ローカルの SQLite で数百行規模なので、7日分を毎回組み直しても数 ms で、差分配信を作る理由が無い。
 
 `/api/work-items` との役割分担（M1 実装者の指摘への回答）:
-- `/api/work-items?date&days` は `turnlane ai` と MCP `get_ai_work` 用に残す。UI は使わない。
+- `/api/work-items?date&days` は `turnlane ai` と MCP `get_ai_work` 用に残す。UI は使わない。項目の `status`・`reason` は作業項目の値のまま、自分の番に無い your_turn・needs_input には `offTurn`（ADR 0028）が付き、並びは画面に出す状態（`handled` は完了）で決める（2026-11-27、ADR 0028 の追記）
 - AI 項目の要約は `AiItemSummary`（`/api/work-items` の `AiItem` をそのまま移したもの）を共通の型にし、`/api/board` の AI レーンの項目はそれに区間を足した `AiLaneItem` にする。
 - `/api/queue` は UI もそのまま使う。応答の形は 2.4 の `QueueItem` に揃える（M1 の形にフィールドを足すだけで、既存のフィールドは変えない）。
 
@@ -203,7 +203,8 @@ export interface AiItemSummary {
   /**
    * your_turn・needs_input で自分の番（GET /api/queue の items）に無いときの訳（ADR 0028。2026-11-27）:
    * grace = 猶予中の問い / ai_done = AI 完了（pr_open・edits・hook:stop）/ handled = 今の待ちのタスク（今の状態になった後に作られたもの）を人が閉じた。今の待ちのタスクが作られていなければ付けない。
-   * /api/board・/api/day/:date・/api/work-items/:id・/api/ai/live・/api/search に付く（/api/work-items には付けない）。
+   * /api/board・/api/day/:date・/api/work-items/:id・/api/ai/live・/api/search に付く。/api/work-items（turnlane ai・MCP の get_ai_work が読む）
+   * の項目と、頼んだタスクの AI（TaskAiView）にも同じ値が付く（ADR 0028 の追記。status・reason・state は変えない）。
    * 画面は handled を完了の色で「対応済み」と出す（core の shownItem）
    */
   offTurn?: "grace" | "ai_done" | "handled";
@@ -1203,6 +1204,7 @@ interface SearchEvent {
 | 稼働日 `calendar.isWorkday(date)`（2026-10-13） | 設定の稼働曜日かつ祝日のカレンダーの祝日でない（3日ボードの列・持ち越しと同じ）。`calendar.freeSlots(date)` は計画の目安の窓から busy な予定と時間ブロックを引いた区間（デイビューの空き枠と同じ。15分単位、今日は今より後、稼働日でなければ空）で、空きに置くときはこれの先頭から長さの入るものを選ぶ |
 | 電源とふたの状態 `power.state()` | `Promise<{ ac: boolean \| null, lidClosed: boolean \| null }>`。`pmset -g batt` の `Now drawing from 'AC Power'`/`'Battery Power'` と `ioreg -r -k AppleClamshellState -d 1` の `AppleClamshellState` を読むだけ（root 不要。読めない値・ふたの無い Mac は null）。変化の購読は無い（必要なときに呼ぶ）。`power.keepAwake` を保持していても、ふたを閉じる（外部ディスプレイなし）とスリープは止められない |
 | Claude の利用枠 `limits.claude(account?)` | `{ fiveHour?, sevenDay?, at } \| null`（各枠は `{ usedPercentage, resetsAt }`、時刻は ms）。`account` は設定ディレクトリの絶対パス（省略は `~/.claude`）。値は本体が起動した Claude Code のセッションの statusLine から届いたものだけ（下の「利用枠の受け口」）。届いていない（Pro・Max の契約でない・セッションの最初の応答の前・本体が起動したセッションが無い）か、どの枠もリセットの時刻を過ぎていれば null。拡張は null のとき自分で予備の扱いをする |
+| 頼んだ AI の自分の番に無い訳 `TaskAiView.offTurn?`（2026-11-27。ADR 0028 の追記） | 紐づいた AI 項目が `your_turn`・`needs_input` で自分の番に無いとき、`AiItemSummary.offTurn` と同じ値（`grace` / `ai_done` / `handled`）。`state` は今までどおり作業項目の状態から決めた値（操作の判定はこれを見る）。本体の画面は `handled` を「対応済み」と完了の薄い色で出す。`tasks.get(id).ai` と board 等の応答の `ai` に付く |
 | 頼んだ AI のエラーの種類 `TaskAiView.errorKind?` | `state` が `error` のとき、StopFailure の hook の `error`（公式の項目名。古い spool の行は `error_type`）の種類（AI 詳細パネルの `errorKind` と同じ値）。利用枠で止まったものは `state` が `limit`（上限待ち。2026-10-23 に足した値）で `errorKind` は `rate_limit`。ほかは null。`tasks.get(id).ai` と board 等の応答の `ai` に付く |
 | タスクの完了の取り消し `tasks.reopen(id, { followUps? })`（2026-10-14） | 画面の完了の「元に戻す」（⌘Z。D-139 (3)）と同じ。未完了（todo）に戻し、`followUps`（完了で一緒に閉じた自分の番の id）を開き直す。閉じた自分の番は完了の前に `queue()` の項目の `followUps` から取っておく。完了していないタスクは何も変えずに返す。無い・消したタスクは null |
 | 依頼の差分の中身 `review.diff(launchId, { maxFiles?, maxBytes? })`（2026-10-14） | `WorkDiffView \| null`: `{ base, files: { path, additions, deletions }[], totalFiles, additions, deletions, untracked, excerpt, truncated }`。範囲は `review.check` の差分と同じ（base との分岐点から、worktree があれば作業ツリーまで・無ければブランチの先端まで。origin の無いリポジトリの base `HEAD` は元のリポジトリで解いたコミット）。`files` はバイナリの行数が null で、追加・削除の多い順に `maxFiles`（既定 30・最大 200）まで。`untracked` は worktree のまだ git に入れていないファイルの名前だけ（中身は読まない）。`excerpt` は `git diff --unified=2` をファイルごとに分け、ファイルごと（`maxBytes` の 1/4）と全体（`maxBytes`。既定 12000・最大 64000 バイト）の上限まで、行の途中で切らずに入れたもの（バイナリは入れない）。切ったら `truncated`。git の読み取りだけ。git でない・base と同じ・片付けた後は null |

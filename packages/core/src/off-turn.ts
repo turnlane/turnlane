@@ -58,3 +58,20 @@ export function shownItem<
 >(x: T): T {
   return isHandled(x) ? { ...x, status: "done", reason: "handled" } : x;
 }
+
+/**
+ * 機械向けの口（MCP の get_ai_work、`turnlane ai --json`）の状態と理由。読むのは AI（秘書など）で、「自分の番が n 件」と人に
+ * 伝える元になるので、自分の番に無い your_turn・needs_input（offTurn の付いたもの）を「自分の番」「入力待ち」と読めない形にする。
+ * 状態の値は今ある値だけ使い、完了の側（done）に寄せて理由で分ける: handled（人が対応を済ませた）/ grace（猶予中の問い。
+ * 返答タスクができると自分の番になる）/ AI 完了は作業項目の理由のまま（pr_open・edits・hook:stop）。offTurn の無いものはそのまま
+ */
+export function offTurnState(x: {
+  status: string;
+  reason: string | null;
+  offTurn?: OffTurn | undefined;
+}): { status: string; reason: string | null } {
+  if (x.offTurn === "handled") return { status: "done", reason: "handled" };
+  if (x.offTurn === "grace") return { status: "done", reason: "grace" };
+  if (x.offTurn === "ai_done") return { status: "done", reason: x.reason };
+  return { status: x.status, reason: x.reason };
+}

@@ -18,6 +18,7 @@ import type {
   AiRunDetail,
   ClosedKind,
   ClosedVia,
+  OffTurn,
   QueueItem,
   QueueResponse,
   StoredWait,
@@ -51,6 +52,11 @@ export interface AiItem {
   idleMs: number;
   /** 未完了で、元の日付から今日へ持ち越したカード */
   carriedFrom: string | null;
+  /**
+   * status が your_turn・needs_input なのに自分の番（GET /api/queue の items）に無いとき、その訳（ADR 0028。AiItemSummary.offTurn
+   * と同じ値）。status・reason は作業項目の値のまま。CLI（turnlane ai）と MCP（get_ai_work）はこれを読んで出す。古いデーモンには無い
+   */
+  offTurn?: OffTurn;
 }
 
 export interface AiDay {
@@ -97,11 +103,17 @@ export function idleRepoOf(key: string | null): { repoRoot: string | null; scrat
   return key === SCRATCH_KEY ? { repoRoot: null, scratch: true } : { repoRoot: key };
 }
 
-function item(w: WiRow, shown: ResolvedTitle, extra: Partial<AiItem>): AiItem {
+function item(
+  w: WiRow,
+  shown: ResolvedTitle,
+  extra: Partial<AiItem>,
+  off?: ReadonlyMap<string, OffTurn>,
+): AiItem {
   let tools: string[] = [];
   try {
     tools = JSON.parse(w.tools_json) as string[];
   } catch {}
+  const offTurn = off?.get(w.id);
   return {
     id: w.id,
     // 件名の順（spec-glance §2.2。subject.ts）
@@ -120,6 +132,7 @@ function item(w: WiRow, shown: ResolvedTitle, extra: Partial<AiItem>): AiItem {
     idleMs: 0,
     carriedFrom: null,
     ...extra,
+    ...(offTurn ? { offTurn } : {}),
   };
 }
 
@@ -277,13 +290,17 @@ export function plannedStart(date: string, settings: TurnlaneSettings): number {
   return p.start;
 }
 
-/** from から days 日分（新しい日付を先に） */
+/**
+ * from から days 日分（新しい日付を先に）。off（ADR 0028 の offTurnMap）を渡すと項目に offTurn を付け、並びは画面に出す状態
+ * （対応済み = handled は完了と同じ）で決める
+ */
 export function aiDays(
   db: Database,
   settings: TurnlaneSettings,
   now: number,
   from: string,
   days: number,
+  off?: ReadonlyMap<string, OffTurn>,
 ): AiDaysView {
   const today = toLocalDate(now, settings.tz, settings.dayBoundary);
   const dates = Array.from({ length: days }, (_, i) => addDays(from, i)).reverse();
@@ -337,11 +354,16 @@ export function aiDays(
       const w = wis.get(d.work_item_id);
       if (!w || w.hidden_at) continue;
       items.push(
-        item(w, shown.display(w), {
-          aiMs: d.ai_ms,
-          turns: d.turn_count,
-          idleMs: idle.get(w.id) ?? 0,
-        }),
+        item(
+          w,
+          shown.display(w),
+          {
+            aiMs: d.ai_ms,
+            turns: d.turn_count,
+            idleMs: idle.get(w.id) ?? 0,
+          },
+          off,
+        ),
       );
     }
     if (date === today) {
@@ -349,10 +371,15 @@ export function aiDays(
       for (const w of wis.values()) {
         if (w.hidden_at || w.status === "done" || items.some((x) => x.id === w.id)) continue;
         items.push(
-          item(w, shown.display(w), {
-            idleMs: idle.get(w.id) ?? 0,
-            carriedFrom: toLocalDate(w.last_activity_at, settings.tz, settings.dayBoundary),
-          }),
+          item(
+            w,
+            shown.display(w),
+            {
+              idleMs: idle.get(w.id) ?? 0,
+              carriedFrom: toLocalDate(w.last_activity_at, settings.tz, settings.dayBoundary),
+            },
+            off,
+          ),
         );
       }
     }
@@ -363,7 +390,11 @@ export function aiDays(
       your_turn: 3,
       done: 4,
     };
-    items.sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || b.aiMs - a.aiMs);
+    // 対応済み（offTurn が handled）は画面と同じく完了の並び（ADR 0028）
+    const shownStatus = (x: AiItem) => (x.offTurn === "handled" ? "done" : x.status);
+    items.sort(
+      (a, b) => (rank[shownStatus(a)] ?? 9) - (rank[shownStatus(b)] ?? 9) || b.aiMs - a.aiMs,
+    );
     const expired =
       db
         .query<{ n: number }, [number, number]>(

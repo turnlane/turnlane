@@ -30,3 +30,19 @@
 - 状態が変わらないまま次の待ちに移った（同じ状態のまま、前の待ちのタスクを閉じた後に新しい待ちが始まり、そのタスクがまだ無い）形は、今の状態になった時刻では見分けられない。前の待ちのタスクが今の状態になった後に作られていれば `handled` になりうる。
 - `GET /api/work-items`（`turnlane ai`・MCP の `get_ai_work` が読む）と頼んだタスクの AI の状態（`TaskAiView.state`）は今までどおり作業項目の状態を使う。
 - 日報の「AI がやったこと」の状態の言葉（design README の R66）は、この ADR より前からの別の判定のまま。
+
+## 追記（2026-11-27）: CLI・MCP・頼んだタスクの AI の札も同じ offTurn を読む
+
+PO の決定。決定 2 と Consequences の「`GET /api/work-items`（`turnlane ai`・MCP の `get_ai_work` が読む）と頼んだタスクの AI の状態（`TaskAiView.state`）は今までどおり」を次のように改める。判定は決定 1 の `offTurnOf` のまま（規則は足さない）。
+
+1. **値を足して渡す（状態の値は変えない）**: `GET /api/work-items` の項目（`AiItem`）と、頼んだタスクの AI（`TaskAiView`）に任意のフィールド `offTurn` を足す（値は決定 1 と同じ）。`status`・`reason`・`state` は今までの値のまま。`GET /api/work-items` の並びは画面に出す状態（`handled` は完了）で決める。頼んだタスクの AI はタスクの一覧の多くの応答から組み立てるので、AI の仕組みが DB ごとに `offTurnMap` の作り方を置き（`provideOffTurn`）、`aiByTask` がそれを読む。
+2. **MCP の `get_ai_work`**: 値を読むのは AI（秘書など）で、「自分の番が n 件」と人に伝える元になる。`offTurn` の付いた項目は、今ある値だけで「自分の番」「入力待ち」と読めない形にする: `status: "done"` と `reason`（`handled` = 人が対応を済ませた / `grace` = 猶予中の問い / AI 完了は作業項目の理由のまま `pr_open`・`edits`・`hook:stop`）。`reason` はこのときだけ付ける（ほかの項目は今までの形）。写し方は core の `offTurnState` の 1 か所。件数は今までどおり `get_today`・`get_day` の `your_turn`（`queue()` の開いている行。`list_your_turn` の件数と同じ）で、ツールの説明文にもそう書く。
+3. **CLI の `turnlane ai`**: 札は画面と同じ言葉で、`handled` は `対応済み`（`Handled`）、`ai_done` は `AI 完了`（`AI done`）、`grace` とタスクの無い待ちは状態のまま。並びは 1 のとおり。`--json` は MCP と同じく `offTurnState` で `status`・`reason` を写す（`offTurn` は残す）。
+4. **頼んだタスクの AI の札**: `offTurn` が `handled` なら、画面のほかの所と同じく完了の印・薄い色で `対応済み`。主ボタンなどの操作の判定は今までどおり `state` を見る。
+5. 作業項目の状態の列、待ち時間・日報・書き出し（`turnlane export --json` は保存してある値をそのまま出す）、`GET /api/queue` の値は変えない。
+
+Consequences:
+
+- `turnlane ai --json` と MCP の `get_ai_work` で、今まで `your_turn`・`needs_input` だった項目のうち自分の番に無いもの（`handled`・`grace`・`ai_done`）が `done` になる。値の集まりは今までと同じだが、状態だけを見て「待ち」を数えていた使い手は数が変わる（意図した変更）。`GET /api/work-items` を直接読む使い手は `status` が今までどおりで、`offTurn` が増え、並びが変わるだけ。
+- `TaskAiView.offTurn` と `AiItem.offTurn` は拡張に渡す型の任意のフィールドの追加なので、ADR 0017 の決定 1 に当たり `EXT_API_VERSION` は上げない。
+- 猶予中の問いは、Mac の画面では自分の番の印に猶予を添えて出すが、MCP の口では `done`・理由 `grace` になる（自分の番の件数に入らないことを優先した）。

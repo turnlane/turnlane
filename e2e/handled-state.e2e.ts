@@ -10,6 +10,7 @@
  */
 import { join } from "node:path";
 import type { Page } from "playwright";
+import type { AiDaysView } from "../apps/daemon/src/derive/views.ts";
 import type {
   QueueResponse,
   QueueSummaryResponse,
@@ -92,6 +93,19 @@ async function run(t: Ctx) {
   t.check(
     "API: the grace question is still grace",
     (await detail(grace.workItemId)).workItem.offTurn === "grace",
+  );
+  // CLI（turnlane ai）・MCP（get_ai_work）が読む一覧: 状態の値はそのまま、同じ offTurn が付く（ADR 0028 の追記）
+  const list = await board.api<AiDaysView>("GET", "/work-items?days=1");
+  const row = (x: string) => list.days[0]?.items.find((i) => i.id === x);
+  t.check(
+    "API: the work-items list keeps needs_input and adds offTurn handled",
+    row(id)?.status === "needs_input" && row(id)?.offTurn === "handled",
+    JSON.stringify(row(id)),
+  );
+  t.check(
+    "API: the work-items list marks the grace question as grace",
+    row(grace.workItemId)?.offTurn === "grace",
+    JSON.stringify(row(grace.workItemId)),
   );
 
   // デイビュー: 線は完了、ホバーは「対応済み」

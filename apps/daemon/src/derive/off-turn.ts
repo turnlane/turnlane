@@ -1,7 +1,8 @@
 /**
  * 画面に出す状態（ADR 0028）: your_turn・needs_input の作業項目のうち、自分の番（queue()）に無いものの訳を 1 か所で決める
- * （core の offTurnOf）。結果は項目の `offTurn` として、ボード・デイビュー・詳細・AI の画面・検索の応答と、拡張の day.get
- * に付ける。作業項目の状態の列・集計・MCP・CLI の値は変えない
+ * （core の offTurnOf）。結果は項目の `offTurn` として、ボード・デイビュー・詳細・AI の画面・検索の応答と、拡張の day.get、
+ * GET /api/work-items（CLI の turnlane ai・MCP の get_ai_work が読む）、頼んだタスクの AI（TaskAiView）に付ける。作業項目の
+ * 状態の列・集計の値は変えない
  */
 import type { Database } from "bun:sqlite";
 import { type derive, offTurnOf, type TurnlaneSettings } from "@turnlane/core";
@@ -64,4 +65,19 @@ export function withOffTurn<T extends { id: string }>(
 ): T & { offTurn?: OffTurn } {
   const v = m.get(x.id);
   return v ? { ...x, offTurn: v } : x;
+}
+
+/**
+ * 頼んだタスクの AI（TaskAiView。launch/views.ts の aiByTask）のための入口。タスクの一覧はボード・Inbox・詳細・検索など多くの
+ * 応答から組み立てられ、どれも DB だけを受け取るので、AI の仕組み（ai.ts）が DB ごとに offTurnMap の作り方を置いておく。
+ * 置かれていない（AI の仕組みの無いテストなど）ときは空
+ */
+const providers = new WeakMap<Database, () => OffTurnMap>();
+
+export function provideOffTurn(db: Database, fn: () => OffTurnMap): void {
+  providers.set(db, fn);
+}
+
+export function offTurnFor(db: Database): OffTurnMap {
+  return providers.get(db)?.() ?? new Map();
 }

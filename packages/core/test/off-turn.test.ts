@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import type { WorkItemStatus } from "../src/api/common.ts";
-import { AI_DONE_REASONS, isHandled, offTurnOf, shownItem } from "../src/off-turn.ts";
+import { AI_DONE_REASONS, isHandled, offTurnOf, offTurnState, shownItem } from "../src/off-turn.ts";
 
 const none = { queued: false, grace: false, asking: false, closedCurrent: true };
 
@@ -81,4 +81,44 @@ describe("shownItem", () => {
       expect(isHandled(x)).toBe(false);
     }
   });
+});
+
+describe("offTurnState（MCP の get_ai_work・turnlane ai --json）", () => {
+  const cases: [
+    string,
+    string,
+    string | null,
+    "grace" | "ai_done" | "handled" | undefined,
+    string,
+    string | null,
+  ][] = [
+    [
+      "対応済みは完了・理由 handled",
+      "needs_input",
+      "hook:permission_request",
+      "handled",
+      "done",
+      "handled",
+    ],
+    ["対応済みの問いも同じ", "your_turn", "question", "handled", "done", "handled"],
+    ["猶予中は完了・理由 grace", "your_turn", "question", "grace", "done", "grace"],
+    ["AI 完了は完了・理由はそのまま", "your_turn", "pr_open", "ai_done", "done", "pr_open"],
+    ["自分の番に有るものはそのまま", "your_turn", "question", undefined, "your_turn", "question"],
+    [
+      "タスクの無い待ちはそのまま",
+      "needs_input",
+      "hook:permission_request",
+      undefined,
+      "needs_input",
+      "hook:permission_request",
+    ],
+    ["ほかの状態はそのまま", "done", "rate_limit", undefined, "done", "rate_limit"],
+  ];
+  for (const [name, status, reason, offTurn, wantStatus, wantReason] of cases)
+    test(name, () => {
+      expect(offTurnState({ status, reason, ...(offTurn ? { offTurn } : {}) })).toEqual({
+        status: wantStatus,
+        reason: wantReason,
+      });
+    });
 });
