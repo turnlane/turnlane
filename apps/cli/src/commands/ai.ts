@@ -1,7 +1,7 @@
 /**
  * turnlane ai / turnlane queue / turnlane sources / turnlane rederive / turnlane reingest（phase0-plan 3.6、M1-12）。デーモンの API を呼ぶだけ。
  */
-import { offTurnState, taskDisplayTitle } from "@turnlane/core";
+import { aiWorkState, isLimitStop, taskDisplayTitle } from "@turnlane/core";
 import type { AiDaysView, QueueItem, SourceView } from "@turnlane/daemon";
 import { callApi, daemonHealth } from "../client.ts";
 import type { CliEnv } from "../env.ts";
@@ -32,7 +32,7 @@ const STATUS_LABEL: Record<"en" | "ja", Record<string, string>> = {
     running: "running",
     your_turn: "YOUR TURN",
     done: "done",
-    limit: "LIMIT",
+    limit: "Usage limit",
     handled: "Handled",
     ai_done: "AI done",
   },
@@ -50,26 +50,31 @@ const STATUS_LABEL: Record<"en" | "ja", Record<string, string>> = {
 
 const statusLabel = (s: string) => STATUS_LABEL[lang()][s] ?? s;
 /**
- * 項目の札。利用枠の上限待ち（状態は done・理由 rate_limit）は「完了」と出さない。自分の番に無い your_turn・needs_input は
+ * 項目の札。利用枠の上限待ち（状態は done・理由 rate_limit。core の isLimitStop）は「完了」と出さず、画面と同じ「利用上限」
+ * （Usage limit）。自分の番に無い your_turn・needs_input は
  * 画面と同じ言葉（ADR 0028 の offTurn）: 人が対応を済ませた（handled）は「対応済み」、AI 完了（ai_done）は「AI 完了」、
  * 猶予中（grace）は状態のまま（画面も自分の番・ブロック中の印に猶予を添える）
  */
 const itemLabel = (x: AiDaysView["days"][number]["items"][number]) => {
   if (x.offTurn === "handled") return statusLabel("handled");
   if (x.offTurn === "ai_done") return statusLabel("ai_done");
-  return statusLabel(x.status === "done" && x.reason === "rate_limit" ? "limit" : x.status);
+  return statusLabel(isLimitStop(x) ? "limit" : x.status);
 };
 
 /**
- * `turnlane ai --json` の形: MCP の get_ai_work と同じく、自分の番に無い your_turn・needs_input を完了の側の状態と理由にする
- * （core の offTurnState。handled / grace / AI 完了の理由）。offTurn は残す。ほかの欄は GET /api/work-items のまま
+ * `turnlane ai --json` の形: MCP の get_ai_work と同じ状態と理由（core の aiWorkState）。自分の番に無い your_turn・needs_input
+ * は完了の側の状態と理由（handled / grace / AI 完了の理由）、利用上限で止まったものは done・rate_limit。offTurn は残す。
+ * ほかの欄は GET /api/work-items のまま
  */
 export function aiJson(v: AiDaysView): AiDaysView {
   return {
     ...v,
     days: v.days.map((d) => ({
       ...d,
-      items: d.items.map((x) => (x.offTurn ? { ...x, ...offTurnState(x) } : x)),
+      items: d.items.map((x) => {
+        const s = aiWorkState(x);
+        return s ? { ...x, ...s } : x;
+      }),
     })),
   };
 }

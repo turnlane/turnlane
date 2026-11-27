@@ -13,6 +13,7 @@
  */
 import type { OffTurn } from "./api/board.ts";
 import type { WorkItemStatus } from "./api/common.ts";
+import { isLimitStop } from "./live.ts";
 
 export type { OffTurn } from "./api/board.ts";
 
@@ -74,4 +75,19 @@ export function offTurnState(x: {
   if (x.offTurn === "grace") return { status: "done", reason: "grace" };
   if (x.offTurn === "ai_done") return { status: "done", reason: x.reason };
   return { status: x.status, reason: x.reason };
+}
+
+/**
+ * MCP の get_ai_work が理由を付ける項目の状態と理由（`turnlane ai --json` も同じ値）: 自分の番に無いもの（offTurnState）と、
+ * 利用上限で止まったもの（live.ts の isLimitStop。画面は「利用上限」。状態は done のまま、理由は作業項目の値 rate_limit）。
+ * ほかは null（理由を付けない、今までの形）
+ */
+export function aiWorkState(x: {
+  status: string;
+  reason: string | null;
+  offTurn?: OffTurn | undefined;
+}): { status: string; reason: string | null } | null {
+  if (x.offTurn) return offTurnState(x);
+  if (isLimitStop(x)) return { status: x.status, reason: x.reason };
+  return null;
 }

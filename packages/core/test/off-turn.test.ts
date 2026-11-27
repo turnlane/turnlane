@@ -4,7 +4,16 @@
  */
 import { describe, expect, test } from "bun:test";
 import type { WorkItemStatus } from "../src/api/common.ts";
-import { AI_DONE_REASONS, isHandled, offTurnOf, offTurnState, shownItem } from "../src/off-turn.ts";
+import { taskAiState } from "../src/launch/index.ts";
+import { isLimitStop } from "../src/live.ts";
+import {
+  AI_DONE_REASONS,
+  aiWorkState,
+  isHandled,
+  offTurnOf,
+  offTurnState,
+  shownItem,
+} from "../src/off-turn.ts";
 
 const none = { queued: false, grace: false, asking: false, closedCurrent: true };
 
@@ -121,4 +130,41 @@ describe("offTurnState（MCP の get_ai_work・turnlane ai --json）", () => {
         reason: wantReason,
       });
     });
+});
+
+describe("aiWorkState（MCP の get_ai_work が理由を付ける項目。turnlane ai --json も同じ）", () => {
+  test("利用上限で止まったものは done のまま理由 rate_limit", () => {
+    expect(aiWorkState({ status: "done", reason: "rate_limit" })).toEqual({
+      status: "done",
+      reason: "rate_limit",
+    });
+  });
+  test("自分の番に無いものは offTurnState と同じ", () => {
+    for (const offTurn of ["handled", "grace", "ai_done"] as const) {
+      const x = { status: "your_turn", reason: "pr_open", offTurn };
+      expect(aiWorkState(x)).toEqual(offTurnState(x));
+    }
+  });
+  test("ほかは null（理由を付けない）", () => {
+    expect(aiWorkState({ status: "done", reason: "ended" })).toBeNull();
+    expect(aiWorkState({ status: "done", reason: null })).toBeNull();
+    expect(aiWorkState({ status: "needs_input", reason: "hook:permission_request" })).toBeNull();
+    // 理由が rate_limit でも状態が done でなければ上限待ちではない
+    expect(aiWorkState({ status: "error", reason: "rate_limit" })).toBeNull();
+  });
+  test("判定は画面（isLimitStop）と頼んだタスクの AI の札（taskAiState の limit）と同じ", () => {
+    const xs = [
+      { status: "done", reason: "rate_limit" },
+      { status: "done", reason: "ended" },
+      { status: "error", reason: "rate_limit" },
+      { status: "your_turn", reason: "resume_limit" },
+    ] as const;
+    for (const x of xs) {
+      const limit = isLimitStop(x);
+      expect(aiWorkState(x) !== null).toBe(limit);
+      expect(
+        taskAiState({ status: "linked", workItem: { ...x }, openFollowUp: null }) === "limit",
+      ).toBe(limit);
+    }
+  });
 });

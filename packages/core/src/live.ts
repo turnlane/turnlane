@@ -168,9 +168,10 @@ export function liveSections(
 
 /**
  * 利用上限で止まった（status done・reason rate_limit）。「後で」に入らない事情（対応不要にした等）があっても完了とは
- * 出さず、プロセスが残っているだけの古い項目（stale）にも落とさない
+ * 出さず、プロセスが残っているだけの古い項目（stale）にも落とさない。判定はここだけ: AI の画面の行（stoppedKind）、頼んだタスクの
+ * AI の札（taskAiState）、CLI の `turnlane ai`、MCP の get_ai_work（off-turn.ts の aiWorkState）が使う
  */
-export function isLimitStop(x: Pick<LiveItem, "status" | "reason">): boolean {
+export function isLimitStop(x: { status: string; reason?: string | null }): boolean {
   return x.status === "done" && x.reason === "rate_limit";
 }
 

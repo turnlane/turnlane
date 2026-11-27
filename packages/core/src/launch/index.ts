@@ -10,6 +10,7 @@ import type {
   TaskAiState,
   WorkItemStatus,
 } from "../api/index.ts";
+import { isLimitStop } from "../live.ts";
 
 // ---------- 依頼の型（plan §B.4） ----------
 
@@ -196,8 +197,8 @@ export function taskAiState(f: LaunchStateFacts): TaskAiState {
   if (w.status === "needs_input" || f.openFollowUp === "approve") return "needs_input";
   if (w.status === "running") return "running";
   if (w.status === "error") return "error";
-  // 利用枠の上限待ち。明けた後の再開（「再開できる」）は自分の番、エラーの状態（1 時間）の後の再開待ちはエラーのまま
-  if (w.status === "done" && w.reason === "rate_limit") return "limit";
+  // 利用枠の上限待ち（判定は live.ts の isLimitStop。画面・CLI・MCP と同じ）。明けた後の再開（「再開できる」）は自分の番、エラーの状態（1 時間）の後の再開待ちはエラーのまま
+  if (isLimitStop(w)) return "limit";
   if (w.status === "your_turn" && w.reason === "resume_limit") return "your_turn";
   if (w.status === "your_turn" && w.reason === "resume_error") return "error";
   if (f.openFollowUp === "reply") return "your_turn";

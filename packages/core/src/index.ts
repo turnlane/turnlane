@@ -239,6 +239,7 @@ export {
 export * from "./legacy.ts";
 export * from "./limits/claude.ts";
 export {
+  isLimitStop,
   isLiveCandidate,
   itemProcess,
   LIVE_FRESH_MS,
@@ -249,6 +250,7 @@ export {
 } from "./live.ts";
 export {
   AI_DONE_REASONS,
+  aiWorkState,
   isHandled,
   type OffTurnFacts,
   offTurnOf,

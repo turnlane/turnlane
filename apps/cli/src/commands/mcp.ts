@@ -9,7 +9,7 @@
  *   notifications/cancelled で、その呼び出しを取り消す（応答は送らない）
  */
 import { createInterface } from "node:readline";
-import { baseUrl, offTurnState, readToken, type TurnlanePaths, VERSION } from "@turnlane/core";
+import { aiWorkState, baseUrl, readToken, type TurnlanePaths, VERSION } from "@turnlane/core";
 import type {
   BoardResponse,
   InboxResponse,
@@ -369,7 +369,7 @@ export const TOOLS: Tool[] = [
       "AI work items (title, status, AI time) for a date. No conversation text is stored. " +
       "An item that is not on the user's Your turn is never returned as your_turn or needs_input: it is done with a reason " +
       "(handled = the user already dealt with it; grace = it asked and becomes Your turn after the grace period; " +
-      "pr_open, edits or hook:stop = the AI finished). To tell the user how many items wait on them, use get_today or list_your_turn.",
+      "pr_open, edits or hook:stop = the AI finished). A done item with reason rate_limit stopped at the usage limit and can be resumed once it resets. To tell the user how many items wait on them, use get_today or list_your_turn.",
     inputSchema: { type: "object", properties: { date: { type: "string" } } },
     run: async (a, ctx) => {
       const date = str(a.date) ?? (await today(ctx));
@@ -386,8 +386,9 @@ export const TOOLS: Tool[] = [
       }>(ctx, "GET", `/api/work-items?date=${date}&days=1`);
       return {
         items: (r.data.days[0]?.items ?? []).map((x) => {
-          // 自分の番に無い your_turn・needs_input は完了の側の状態と理由（ADR 0028 の offTurn。画面・CLI と同じ判定）
-          const s = x.offTurn ? offTurnState(x) : null;
+          // 自分の番に無い your_turn・needs_input は完了の側の状態と理由（ADR 0028 の offTurn）、利用上限で止まったものは
+          // done・rate_limit（画面の「利用上限」）。画面・CLI と同じ判定（core の aiWorkState）
+          const s = aiWorkState(x);
           return {
             title: x.title,
             status: s?.status ?? x.status,

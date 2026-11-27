@@ -46,3 +46,12 @@ Consequences:
 - `turnlane ai --json` と MCP の `get_ai_work` で、今まで `your_turn`・`needs_input` だった項目のうち自分の番に無いもの（`handled`・`grace`・`ai_done`）が `done` になる。値の集まりは今までと同じだが、状態だけを見て「待ち」を数えていた使い手は数が変わる（意図した変更）。`GET /api/work-items` を直接読む使い手は `status` が今までどおりで、`offTurn` が増え、並びが変わるだけ。
 - `TaskAiView.offTurn` と `AiItem.offTurn` は拡張に渡す型の任意のフィールドの追加なので、ADR 0017 の決定 1 に当たり `EXT_API_VERSION` は上げない。
 - 猶予中の問いは、Mac の画面では自分の番の印に猶予を添えて出すが、MCP の口では `done`・理由 `grace` になる（自分の番の件数に入らないことを優先した）。
+
+## 追記 2（2026-11-27）: 利用上限で止まったものも CLI・MCP で画面と同じに読める
+
+PO の依頼。利用上限で止まった作業（作業項目は `done`・理由 `rate_limit`）は、Mac の画面では「利用上限」と出るが、MCP の `get_ai_work` は `done` だけで理由が無く、CLI の `turnlane ai` の英語の札は画面と違う言葉（`LIMIT`）だった。`offTurn` の規則は変えない。
+
+1. **判定は 1 か所**: 画面（AI の画面の行）が使う core の `isLimitStop`（`status` が `done` で理由が `rate_limit`）を、頼んだタスクの AI の状態（`taskAiState` の `limit`）、CLI、MCP も使う。
+2. **MCP の `get_ai_work`**: 利用上限で止まった項目は `status: "done"` のまま（状態の値は足さない）、`reason: "rate_limit"`（作業項目の理由の値のまま）を付ける。理由を付ける項目の決め方は core の `aiWorkState`（追記の 2 の `offTurnState` と、利用上限）の 1 か所。説明文にも値の意味を書く。明ける時刻は足さない（`get_ai_work` はその日の作業の要約で時刻の欄を持たず、`GET /api/work-items` も明ける時刻を返さないため）。
+3. **CLI の `turnlane ai`**: 札は画面と同じ `利用上限`（`Usage limit`）。`--json` は `aiWorkState` で写し、MCP と同じ `done`・`rate_limit`（`GET /api/work-items` の値のままでもある）。
+4. 頼んだタスクの AI の札は前から `limit` の状態で「AI が利用上限で停止」と出しているので、言葉は変えない（判定だけ 1 の関数にする）。

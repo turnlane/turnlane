@@ -65,6 +65,8 @@ const ITEMS: AiItem[] = [
     offTurn: "handled",
   },
   { ...base, id: "w6", title: "done", status: "done", reason: "ended" },
+  // 利用上限で止まった（画面は「利用上限」）
+  { ...base, id: "w7", title: "limit", status: "done", reason: "rate_limit" },
 ];
 
 function setup(): CliEnv {
@@ -110,21 +112,23 @@ describe("turnlane ai: 画面と同じ言葉", () => {
     expect(row("pr")).toStartWith("AI 完了");
     expect(row("handled")).toStartWith("対応済み");
     expect(row("done")).toStartWith("完了");
+    expect(row("limit")).toStartWith("利用上限");
     // 並びはデーモンの並び（対応済みは完了の側。daemon のテストで確かめる）のまま
-    const titles = ["queued", "untasked", "grace", "pr", "handled", "done"];
+    const titles = ["queued", "untasked", "grace", "pr", "handled", "done", "limit"];
     const order = out
       .filter((l) => l.startsWith("  "))
       .map((l) => titles.find((t) => l.includes(` ${t} `)));
     expect(order).toEqual(titles);
   });
 
-  test("英語: Handled・AI done", async () => {
+  test("英語: Handled・AI done・Usage limit（画面の英語と同じ）", async () => {
     const env = setup();
     expect(await aiCommand(env, { json: false })).toBe(0);
     const row = (title: string) => out.find((l) => l.includes(` ${title} `))?.trim();
     expect(row("handled")).toStartWith("Handled");
     expect(row("pr")).toStartWith("AI done");
     expect(row("queued")).toStartWith("BLOCKED");
+    expect(row("limit")).toStartWith("Usage limit");
   });
 
   test("--json は MCP と同じ: 自分の番に無いものは done と理由。offTurn は残す", async () => {
@@ -141,6 +145,7 @@ describe("turnlane ai: 画面と同じ言葉", () => {
       pr: ["done", "pr_open", "ai_done"],
       handled: ["done", "handled", "handled"],
       done: ["done", "ended", null],
+      limit: ["done", "rate_limit", null],
     });
   });
 });
@@ -166,6 +171,8 @@ describe("MCP get_ai_work", () => {
       { title: "pr", status: "done", reason: "pr_open", ai_min: 10 },
       { title: "handled", status: "done", reason: "handled", ai_min: 10 },
       { title: "done", status: "done", ai_min: 10 },
+      // 利用上限で止まったものは状態は done のまま、理由 rate_limit（CLI の --json と同じ値）
+      { title: "limit", status: "done", reason: "rate_limit", ai_min: 10 },
     ]);
   });
 
@@ -184,6 +191,7 @@ describe("MCP get_ai_work", () => {
     expect(d).toContain("handled");
     expect(d).toContain("grace");
     expect(d).toContain("list_your_turn");
+    expect(d).toContain("rate_limit");
     home = mkdtempSync(join(tmpdir(), "turnlane-cli-offturn-"));
   });
 });
