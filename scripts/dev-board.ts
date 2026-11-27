@@ -2472,6 +2472,8 @@ const d = await startDaemon({
   extensions: extFactories,
   // スリープさせないは記録だけ（caffeinate を起こさない）
   power: new FakePower(),
+  // 指示に添える画像（ADR 0029）は一時 HOME の下に書く（実行環境の一時ディレクトリに書かない）
+  images: { dir: join(home, "images") },
   // ダミーデータは同意済みとして取り込む（オンボーディングの画面はまだ無い。M6-21）
   onboarding: { assumeDone: true },
 });

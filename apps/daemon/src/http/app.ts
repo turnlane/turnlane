@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import type { CalendarDeps } from "../calendar/index.ts";
 import type { FocusService } from "../focus/service.ts";
 import type { HealthReport } from "../health.ts";
+import type { ImageDrop } from "../images/index.ts";
 import type { InstallService } from "../install/index.ts";
 import type { LaunchService } from "../launch/service.ts";
 import type { ClaudeLimitsStore } from "../limits/claude.ts";
@@ -14,6 +15,7 @@ import { apiAuth, authenticate, hostGuard, issueCookie, safeNext } from "./auth.
 import { createCalendarRoutes } from "./calendar-routes.ts";
 import { createDesktopRoutes, type DesktopStatusStore } from "./desktop-routes.ts";
 import { createFocusRoutes } from "./focus-routes.ts";
+import { createImageRoutes } from "./image-routes.ts";
 import { createInstallRoutes } from "./install-routes.ts";
 import { createLaunchRoutes } from "./launch-routes.ts";
 import { createLimitsRoutes } from "./limits-routes.ts";
@@ -57,6 +59,8 @@ export interface AppDeps {
   install?: () => InstallService | undefined;
   /** Claude の利用枠の受け口（POST /api/limits/claude）。無ければ 409 */
   limits?: () => ClaudeLimitsStore | undefined;
+  /** 指示に添える画像の受け口（POST /api/images。ADR 0029）。無ければ 409 */
+  images?: () => ImageDrop | undefined;
   /** 拡張のルート（ADR 0015）。`/api/ext/<id>/*` に付ける。型付きクライアント（AppType）には入らない */
   extRoutes?: readonly { id: string; app: Hono }[];
 }
@@ -120,6 +124,14 @@ function createCoreApi(deps: AppDeps) {
       createLimitsRoutes(
         () => deps.limits?.(),
         (c) => authenticate(c, deps.token) === "bearer",
+      ),
+    )
+    .route(
+      "/",
+      createImageRoutes(
+        () => deps.images?.(),
+        (c) => authenticate(c, deps.token) === "cookie",
+        () => deps.images?.()?.limitBytes ?? 0,
       ),
     )
     .route("/", createDesktopRoutes(deps.hub, deps.desktop ?? { status: null }))

@@ -18,6 +18,7 @@ import { systemPower } from "./ext/power.ts";
 import type { DaemonExtensionFactory } from "./ext/types.ts";
 import { SystemGh } from "./github/pr-poller.ts";
 import { assetsFromDir, type StaticAssets } from "./http/static.ts";
+import { defaultImageDir } from "./images/index.ts";
 import { runAppSetup } from "./install/index.ts";
 import { openDesktopInBackground } from "./install/relaunch.ts";
 import { FileLogger } from "./log.ts";
@@ -88,6 +89,8 @@ export async function runDaemon(
       openSettings: (pane) => openSystemSettings(SYSTEM_SETTINGS_URL[pane]),
       extensions,
       power: systemPower,
+      // 指示に添える画像（ADR 0029）: OS の一時ディレクトリの下
+      images: { dir: defaultImageDir() },
       // 更新確認（M6-12）: ビルドの確認先。TURNLANE_UPDATE_FEED_URL はループバックだけ（スモーク）
       update: {
         feedUrl: resolveUpdateFeed(process.env),

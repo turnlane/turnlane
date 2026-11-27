@@ -1562,3 +1562,18 @@ Claude Code の PermissionRequest の 2 つ目のハンドラ（`turnlane hook -
 - 読み方・区切り・伏せ字・1 項目 8,000 字の上限・対応するツール（Claude Code。Codex と報告は `unsupported`）は 28 章の `ai.transcript` と同じ
 - 読んだ文は応答にだけ入れる。DB・ログ・SSE・MCP・通知・エクスポートに出さない
 - web: 広げた画面を開いている間だけ読む（部品の状態に持ち、閉じたら捨てる。TanStack Query のキャッシュにも置かない）。開いたときは位置なしで末尾の 1 回分。上へ動かして上端に近づいたら一番上の項目の `cursor` を `before` に渡して前の 1 回分を上に足す。項目の状態・最後の活動が変わったら位置なしで末尾を読み直し、手元と重なる所からつなぐ（重ならなければ、手元の最後の 1 つ前を `after` に渡して `limit` 50 で埋める。セッションが変わったら読み直した末尾に置き換える）。`bad_cursor` は末尾から読み直す
+
+## 44. 指示に添える画像（2026-11-27。ADR 0029、[ux-mvp.md](ux-mvp.md) 4.24）
+
+次の指示の入力欄に落とした・貼った画像を、デーモンが一時の場所に書いてパスを返す。実装は `apps/daemon/src/images/index.ts`（`ImageDrop`・`sniffImage`・`imageExpired`）と `apps/daemon/src/http/image-routes.ts`。
+
+### 44.1 `POST /api/images`
+
+- 本文は画像のバイト列そのもの（`content-type` は見ない。multipart にしない。元のファイル名を受け取らない）
+- 呼べるのは画面（クッキーの認証）だけ。Bearer は 403 `forbidden`。Host・Origin の守りは今の `/api` と同じ（クッキーは Origin が要る）。拡張の口（`/api/ext/*`）には無い
+- 応答 200 `{ path }`（置き場の中の絶対パス。空白を含まない）。`Cache-Control: no-store`
+- 10MB（10,485,760 バイト）を超えたら本文を読み切らずに 413 `too_large`。空は 400 `empty`。中身の先頭のバイトが png / jpeg / gif / webp でなければ 415 `not_image`。置き場が無い（起動の設定で渡していない）なら 409 `images_unavailable`。書けなければ 500 `unavailable`
+- 置き場: `StartOptions.images.dir`（turnlaned は `defaultImageDir()` = OS の一時ディレクトリの下の `turnlane-images`。一時ディレクトリのパスに空白があれば `/tmp/turnlane-images-<uid>`。テスト・dev:board は一時 HOME の下。省略時は受けない）。フォルダ 0700・ファイル 0600。フォルダがリンク・ほかの利用者の物なら書かない。名前は `img-<受け取った時刻 ms 13 桁>-<乱数 12 桁>.<png|jpg|gif|webp>`
+- 消す: 名前の時刻から 24 時間以上たったもの（時計が 24 時間以上戻ったものも）を、起動時と受け取りのたびに消す（`imageExpired`）。こちらの名前でないファイルは消さない
+- ログに出すのは消した件数（`images.swept`）と失敗の種類（`images.write_failed` など。パス・名前は出さない）だけ。DB・SSE に何も書かない
+- web: `apps/web/src/lib/image-attach.ts`（送る前の確かめ・カーソルの位置に入れる形・失敗の言葉）、`apps/web/src/components/useImageAttach.ts`（落とす・貼るの手）

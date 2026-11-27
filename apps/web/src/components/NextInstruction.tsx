@@ -7,10 +7,14 @@
  * - 書きかけの文は項目ごとの共有の下書き（lib/detail-expand.ts）: パネルと広げた画面（ux-mvp 4.24）で同じ文。送れなく
  *   なっても（動き出した・待ちになった）消さず、また送れるようになったら出す。layout が full なら広げた画面の下に固定する形
  *   （入力欄は 5 行から伸びる）
+ * - 画像を落とす・貼る（ADR 0029）: 入力欄（節）に画像を落とすか、入力欄で画像を貼ると、デーモンが一時の場所に書いた画像の
+ *   パスがカーソルの位置に入る（useImageAttach）。ドラッグ中は入力欄の枠を破線にして「ここに落とすと画像を添えます」、
+ *   受け取り中と失敗は下の 1 行に出す
  * - 送った後は、その項目の次の取り込み（状態・最後の活動が変わる）まで「12:34 に送りました · 確認済み」の 1 行（web の状態だけ）
  */
 import type { InstructBlocked, InstructCheck } from "@turnlane/core/web";
 import { fmtClock } from "@turnlane/core/web";
+import { ImagePlus } from "lucide-react";
 import { type ChangeEvent, type KeyboardEvent, useEffect, useRef } from "react";
 import { useSentMark } from "../data/answer.ts";
 import { instructKey, sendInstruction } from "../data/last-reply.ts";
@@ -22,6 +26,7 @@ import { isImeKey } from "../lib/ime.ts";
 import { openAnswer } from "./AnswerSection.tsx";
 import { AutoGrowTextarea } from "./AutoGrowTextarea.tsx";
 import { Button } from "./ui.tsx";
+import { useImageAttach } from "./useImageAttach.ts";
 
 /** 送れない理由 → 1 行の文 */
 const BLOCKED: Record<Exclude<InstructBlocked, "off">, MessageKey> = {
@@ -57,6 +62,7 @@ export function NextInstruction({
   const setText = (instruct: string) => setDetailDraft(workItemId, { instruct });
   // 広げた画面は開いたらすぐ書ける（開いた 1 回だけ。読んでいる間に送れるようになってもフォーカスを奪わない）
   const area = useRef<HTMLTextAreaElement>(null);
+  const image = useImageAttach(workItemId, area);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 開いた 1 回だけ
   useEffect(() => {
     if (layout === "full") area.current?.focus({ preventScroll: true });
@@ -74,7 +80,11 @@ export function NextInstruction({
   };
   const areaProps = {
     value: text,
-    onChange: (e: ChangeEvent<HTMLTextAreaElement>) => setText(e.target.value),
+    onChange: (e: ChangeEvent<HTMLTextAreaElement>) => {
+      setText(e.target.value);
+      if (image.error) image.clearError();
+    },
+    onPaste: image.onPaste,
     onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => {
       if (isImeKey(e)) return;
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -88,8 +98,36 @@ export function NextInstruction({
     style: { outline: "none" },
     "data-testid": "ai-instruct-input",
   };
+  const dropFrame = image.dragging ? " border-dashed border-accent" : "";
+  const hint = image.error ? (
+    <span
+      className="min-w-0 flex-1 text-[11px] text-error"
+      role="alert"
+      data-testid="ai-instruct-image-error"
+    >
+      {t(image.error)}
+    </span>
+  ) : image.busy ? (
+    <span
+      className="min-w-0 flex-1 text-[11px] text-fg2"
+      role="status"
+      data-testid="ai-instruct-image-busy"
+    >
+      {t("image.uploading")}
+    </span>
+  ) : (
+    <span className="min-w-0 flex-1 text-[11px] text-fg3">
+      {t(check.ok && check.multiline ? "answer.hint" : "answer.hintFolded")}
+      {full ? ` · ${t("image.hint")}` : ""}
+    </span>
+  );
   return (
-    <div className="flex flex-col gap-2" data-testid="ai-instruct">
+    <div
+      className="flex flex-col gap-2"
+      data-testid="ai-instruct"
+      {...(check.ok ? image.zoneProps : {})}
+      data-dragging={image.dragging ? "" : undefined}
+    >
       <span className="text-[11px] text-fg3">{t("instruct.title")}</span>
       {sent ? (
         <p className="text-fg2 text-meta" data-testid="ai-instruct-sent">
@@ -100,25 +138,35 @@ export function NextInstruction({
       ) : null}
       {check.ok ? (
         <>
-          {full ? (
-            <AutoGrowTextarea
-              {...areaProps}
-              ref={area}
-              minRows={5}
-              maxRows={14}
-              className="w-full min-w-0 resize-y rounded-control border border-line bg-bg px-3 py-2 text-body text-fg placeholder:text-fg3 focus:border-fg3"
-            />
-          ) : (
-            <textarea
-              {...areaProps}
-              rows={2}
-              className="min-h-[52px] w-full min-w-0 resize-y rounded-control border border-line bg-bg px-2.5 py-1.5 text-body text-fg placeholder:text-fg3 focus:border-fg3"
-            />
-          )}
+          <div className="relative">
+            {full ? (
+              <AutoGrowTextarea
+                {...areaProps}
+                ref={area}
+                minRows={5}
+                maxRows={14}
+                className={`block w-full min-w-0 resize-y rounded-control border border-line bg-bg px-3 py-2 text-body text-fg placeholder:text-fg3 focus:border-fg3${dropFrame}`}
+              />
+            ) : (
+              <textarea
+                {...areaProps}
+                ref={area}
+                rows={2}
+                className={`block min-h-[52px] w-full min-w-0 resize-y rounded-control border border-line bg-bg px-2.5 py-1.5 text-body text-fg placeholder:text-fg3 focus:border-fg3${dropFrame}`}
+              />
+            )}
+            {image.dragging ? (
+              <div
+                className="pointer-events-none absolute inset-[2px] flex items-center justify-center gap-1.5 rounded-control bg-bg/85 text-accent text-meta"
+                data-testid="ai-instruct-drop"
+              >
+                <ImagePlus size={14} aria-hidden />
+                {t("image.drop")}
+              </div>
+            ) : null}
+          </div>
           <div className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 text-[11px] text-fg3">
-              {t(check.multiline ? "answer.hint" : "answer.hintFolded")}
-            </span>
+            {hint}
             <Button
               variant="primary"
               className="max-w-[70%] px-2"

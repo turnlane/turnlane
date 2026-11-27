@@ -47,6 +47,7 @@ import type { DesktopStatusStore } from "./http/desktop-routes.ts";
 import { EK_PATH, ekUpgradeCheck } from "./http/internal-ek.ts";
 import { SseHub } from "./http/sse.ts";
 import type { StaticAssets } from "./http/static.ts";
+import { ImageDrop } from "./images/index.ts";
 import { type GitProbe, SystemGit } from "./ingest/git.ts";
 import type { Supervisor } from "./ingest/supervisor.ts";
 import { type InstallOptions, InstallService } from "./install/index.ts";
@@ -141,6 +142,11 @@ export interface StartOptions {
    * （公開のビルドでは空）。省略時は拡張なし
    */
   extensions?: readonly DaemonExtensionFactory[];
+  /**
+   * 指示に添える画像（ADR 0029）の置き場。省略時は受け取らない（テストが実行環境の一時ディレクトリに書かないように）。
+   * bin.ts は defaultImageDir() を渡す。dev:board と E2E は一時 HOME の下を渡す
+   */
+  images?: false | { dir: string; maxBytes?: number; maxAgeMs?: number };
   /** スリープさせない（ExtDeps.power）。省略時は何もしない（テストが caffeinate を起こさないように）。bin.ts は本物を渡す */
   power?: PowerSystem;
   /**
@@ -694,8 +700,20 @@ export async function startDaemon(opts: StartOptions): Promise<RunningDaemon> {
     logger,
   );
   const extRoutes = extRuntime.routes();
+  // 指示に添える画像（ADR 0029）: 起動時に古いものを消す
+  const images = opts.images
+    ? new ImageDrop({
+        dir: opts.images.dir,
+        now: () => clock.now(),
+        logger,
+        ...(opts.images.maxBytes !== undefined ? { maxBytes: opts.images.maxBytes } : {}),
+        ...(opts.images.maxAgeMs !== undefined ? { maxAgeMs: opts.images.maxAgeMs } : {}),
+      })
+    : null;
+  images?.start();
   const appDeps = {
     extRoutes,
+    images: () => images ?? undefined,
     token,
     desktop: desktopStore,
     focus: () => focus,
