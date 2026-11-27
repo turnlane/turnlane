@@ -421,7 +421,7 @@ export interface ExtDeps {
      * その日のデイビュー（`GET /api/day/:date` の day と同じ: 予定・タスク・時間ブロック・実績・AI の作業の帯・集計・
      * 空き枠）。予定の題名を含む。日付の形（YYYY-MM-DD）でなければ null。
      * AI の作業の帯の項目の status は作業項目の状態のまま。your_turn・needs_input で自分の番（queue()）に無いものには
-     * `offTurn`（grace = 猶予中の問い、ai_done = AI 完了、handled = 人が対応を済ませた）が付く。画面に出す状態は本体と
+     * `offTurn`（grace = 猶予中の問い、ai_done = AI 完了、handled = 今の待ちのタスクを人が閉じた。タスクが作られていない待ちには付かない）が付く。画面に出す状態は本体と
      * 同じく core の shownItem で決める（ADR 0028）
      */
     get(date: string): DayDetail | null;

@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import type { WorkItemStatus } from "../src/api/common.ts";
 import { AI_DONE_REASONS, isHandled, offTurnOf, shownItem } from "../src/off-turn.ts";
 
-const none = { queued: false, grace: false, asking: false };
+const none = { queued: false, grace: false, asking: false, closedCurrent: true };
 
 describe("offTurnOf", () => {
   const cases: [
@@ -38,6 +38,18 @@ describe("offTurnOf", () => {
     ["図つきの問いは猶予より先", "your_turn", "question", { asking: true, grace: true }, null],
     ["実行中", "running", null, {}, null],
     ["エラー", "error", "error", {}, null],
+    // 今の待ちのタスクが作られていない（返答タスクを作らない設定・プログラム経由など）: 状態のまま
+    ["返答タスクの無い問い", "your_turn", "question", { closedCurrent: false }, null],
+    [
+      "タスクの無い許可待ち",
+      "needs_input",
+      "hook:permission_request",
+      { closedCurrent: false },
+      null,
+    ],
+    // 猶予中・AI 完了はタスクの有無によらない
+    ["タスクの無い猶予中", "your_turn", "question", { grace: true, closedCurrent: false }, "grace"],
+    ["タスクの無い AI 完了", "your_turn", "pr_open", { closedCurrent: false }, "ai_done"],
     ["完了", "done", "ended", {}, null],
   ];
   for (const [name, status, reason, f, want] of cases)

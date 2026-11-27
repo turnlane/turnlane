@@ -202,7 +202,7 @@ export interface AiItemSummary {
   reason: string | null;
   /**
    * your_turn・needs_input で自分の番（GET /api/queue の items）に無いときの訳（ADR 0028。2026-11-27）:
-   * grace = 猶予中の問い / ai_done = AI 完了（pr_open・edits・hook:stop）/ handled = 人が対応を済ませた。
+   * grace = 猶予中の問い / ai_done = AI 完了（pr_open・edits・hook:stop）/ handled = 今の待ちのタスク（今の状態になった後に作られたもの）を人が閉じた。今の待ちのタスクが作られていなければ付けない。
    * /api/board・/api/day/:date・/api/work-items/:id・/api/ai/live・/api/search に付く（/api/work-items には付けない）。
    * 画面は handled を完了の色で「対応済み」と出す（core の shownItem）
    */

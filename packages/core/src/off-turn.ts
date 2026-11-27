@@ -7,7 +7,8 @@
  * デーモンの 1 か所（daemon の derive/off-turn.ts）でこの関数を使って決め、項目に `offTurn` として付ける:
  * - grace: 自分の番には無いが、猶予中の問い（GET /api/queue の grace）に有る
  * - ai_done: AI が終わり、PR・変更の確認（理由 pr_open・edits）か Stop の hook で終わった（hook:stop）もの。画面は今までどおり「AI 完了」
- * - handled: ほか（人が対応を済ませた）。画面は「対応済み」、色は完了と同じ
+ * - handled: 今の待ちのタスクが作られ、閉じられた（人が対応を済ませた）。画面は「対応済み」、色は完了と同じ。今の待ちの
+ *   タスクが作られていない（返答タスクを作らない設定、プログラム経由のセッションの許可待ちなど）ものには付けない（状態のまま）
  * 自分の番に有るもの・図つきの問いが開いている（返した後、AI が受け取るまでを含む）もの・ほかの状態は付けない（null）
  */
 import type { OffTurn } from "./api/board.ts";
@@ -25,6 +26,11 @@ export interface OffTurnFacts {
   grace: boolean;
   /** 図つきの問いが開いている（返した後、AI が受け取るまでを含む） */
   asking: boolean;
+  /**
+   * 今の待ちに当たる自分の番（YOUR TURN のタスク）が作られ、閉じられた（済み・対応不要・期限切れ・置き換え）。今の待ちの
+   * 見分け方: 作業項目が今の状態になった時刻（status_changed_at）以後に作られたタスク。前の待ちの閉じたタスクだけなら false
+   */
+  closedCurrent: boolean;
 }
 
 export function offTurnOf(
@@ -36,7 +42,8 @@ export function offTurnOf(
   if (f.grace) return "grace";
   if (item.status === "your_turn" && item.reason !== null && AI_DONE_REASONS.has(item.reason))
     return "ai_done";
-  return "handled";
+  // 今の待ちのタスクが作られていない（設定で作らない・プログラム経由など）ときは、人が対応したわけではないので付けない
+  return f.closedCurrent ? "handled" : null;
 }
 
 /** 人が対応を済ませた（offTurn が handled） */

@@ -6,7 +6,7 @@
 import type { Database } from "bun:sqlite";
 import { type derive, offTurnOf, type TurnlaneSettings } from "@turnlane/core";
 import type { OffTurn } from "@turnlane/core/api";
-import { graceQueue, queuedWorkItemIds } from "./views.ts";
+import { graceQueue, queuedWorkItemIds, SHOWN_KINDS } from "./views.ts";
 
 export type OffTurnMap = ReadonlyMap<string, OffTurn>;
 
@@ -23,9 +23,18 @@ export function offTurnMap(
 ): Map<string, OffTurn> {
   const out = new Map<string, OffTurn>();
   const rows = db
-    .query<{ id: string; status: string; status_reason: string | null }, []>(
-      `SELECT id, status, status_reason FROM work_item
-       WHERE deleted_at IS NULL AND hidden_at IS NULL AND status IN ('your_turn', 'needs_input')`,
+    .query<
+      { id: string; status: string; status_reason: string | null; closed_current: number },
+      []
+    >(
+      // 今の待ちのタスク: 今の状態になった時刻以後に作られた YOUR TURN のタスク（queue() と同じ種類）で、閉じたもの
+      `SELECT w.id, w.status, w.status_reason,
+              EXISTS (SELECT 1 FROM follow_up f WHERE f.work_item_id = w.id AND f.deleted_at IS NULL
+                AND f.kind IN (${SHOWN_KINDS.map((k) => `'${k}'`).join(",")})
+                AND f.status IN ('done', 'dismissed', 'expired', 'superseded')
+                AND f.created_at >= w.status_changed_at) AS closed_current
+       FROM work_item w
+       WHERE w.deleted_at IS NULL AND w.hidden_at IS NULL AND w.status IN ('your_turn', 'needs_input')`,
     )
     .all();
   if (rows.length === 0) return out;
@@ -36,7 +45,12 @@ export function offTurnMap(
   for (const r of left) {
     const v = offTurnOf(
       { status: r.status, reason: r.status_reason },
-      { queued: false, grace: grace.has(r.id), asking: asking.has(r.id) },
+      {
+        queued: false,
+        grace: grace.has(r.id),
+        asking: asking.has(r.id),
+        closedCurrent: r.closed_current === 1,
+      },
     );
     if (v) out.set(r.id, v);
   }

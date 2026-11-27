@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { putSetting } from "@turnlane/core";
 import type { WorkItemDetail } from "@turnlane/core/api";
 import { queueSummary } from "@turnlane/core/web";
 import { createPlanner } from "../src/planner/index.ts";
@@ -108,6 +109,52 @@ describe("自分の番に無い your_turn・needs_input の訳", () => {
     const flat = JSON.stringify(days);
     expect(flat).not.toContain("offTurn");
     expect(flat).toContain("needs_input");
+  });
+
+  test("返答タスクを作らない設定: タスクの無い your_turn は付けない（自分の番のまま）", async () => {
+    const { root, hook, item, detail } = setup();
+    putSetting(env.mutate, "followup.kinds", { reply: false });
+    present(env.sqlite, T0 - 60 * MIN, T0 + 3 * 60 * MIN);
+    const sid = "77777777-0000-4000-8000-000000000003";
+    const tr = claudeTranscript(root, { sid, cwd: "/w/app", branch: "feat/x" });
+    tr.human(T0);
+    hook(sid, "UserPromptSubmit", T0);
+    tr.assistantEnd(T0 + 2 * MIN, "Which option should we take?", { durationMs: 2 * MIN });
+    hook(sid, "Stop", T0 + 2 * MIN);
+    env.clock.set(T0 + 30 * MIN);
+    await env.sync();
+    expect(item()).toMatchObject({ status: "your_turn", status_reason: "question" });
+    expect(env.ai.deps.queue()).toEqual([]);
+    expect(detail().workItem.offTurn).toBeUndefined();
+    expect(env.ai.deps.offTurn?.().size).toBe(0);
+  });
+
+  test("前の待ちの閉じたタスクだけなら付けない（今の待ちにタスクが無い）", async () => {
+    const { root, hook, item, openFollowUp, detail } = setup();
+    const sid = "77777777-0000-4000-8000-000000000004";
+    const tr = claudeTranscript(root, { sid, cwd: "/w/app", branch: "feat/x" });
+    tr.human(T0);
+    hook(sid, "UserPromptSubmit", T0);
+    hook(sid, "PermissionRequest", T0 + 5 * MIN, { tool_name: "Bash" });
+    env.clock.set(T0 + 6 * MIN);
+    await env.sync();
+    const fu = openFollowUp();
+    env.ai.deps.ops.dismiss(fu?.id as string);
+    env.clock.set(T0 + 7 * MIN);
+    await env.sync();
+    expect(detail().workItem.offTurn).toBe("handled");
+    // 返答タスクを作らない設定にしてから、次のターンが問いで終わる（今の待ちのタスクは作られない）
+    putSetting(env.mutate, "followup.kinds", { reply: false });
+    tr.assistantEnd(T0 + 9 * MIN, "Done with that. Which option next?", { durationMs: 9 * MIN });
+    hook(sid, "Stop", T0 + 9 * MIN);
+    tr.human(T0 + 10 * MIN);
+    hook(sid, "UserPromptSubmit", T0 + 10 * MIN);
+    tr.assistantEnd(T0 + 12 * MIN, "Which option should we take?", { durationMs: 2 * MIN });
+    hook(sid, "Stop", T0 + 12 * MIN);
+    env.clock.set(T0 + 40 * MIN);
+    await env.sync();
+    expect(item()).toMatchObject({ status: "your_turn", status_reason: "question" });
+    expect(detail().workItem.offTurn).toBeUndefined();
   });
 
   test("猶予中の問いは grace、返答タスクができたら付けない", async () => {

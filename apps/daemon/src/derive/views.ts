@@ -392,6 +392,7 @@ export type { QueueItem } from "@turnlane/core/api";
 
 /** YOUR TURN に出すタスクの種類（D-045 (1)・D-048 (4)） */
 const SHOWN = ["reply", "review_pr", "approve", "resume_error"];
+export const SHOWN_KINDS: readonly string[] = SHOWN;
 
 /**
  * 要対応キュー（ux-mvp 4.6、m2-api.md 2.4）: YOUR TURN のタスク（reply / review_pr / approve / resume_error。
