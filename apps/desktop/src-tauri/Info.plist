@@ -9,7 +9,7 @@
     <string>Turnlane</string>
     <!-- 配布版（ADR 0011 決定 3）: 許可が親のアプリに付く場合に備え、同梱のヘルパ・turnlaned の用途もここに書く -->
     <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>Turnlane shows your calendar events next to your tasks and AI work, and does not count AI waits during your meetings as idle time. Events stay on this Mac.</string>
+    <string>Turnlane shows your calendar events next to your tasks and AI work, and does not count AI waits during your meetings as idle time. Turnlane does not send events to any server.</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>Turnlane opens a new tab in your terminal or editor when you ask an AI to work on a task or reopen a session.</string>
   </dict>

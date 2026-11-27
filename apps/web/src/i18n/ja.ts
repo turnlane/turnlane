@@ -434,7 +434,8 @@ export const ja: Dict = {
   "ai.pr.changes": "変更の依頼",
   "ai.pr.review": "レビュー待ち",
   "ai.makeTask": "自分のタスクにする",
-  "ai.foot": "AI の発言は表示している間だけ手元の記録から読みます。保存も送信もしません。",
+  "ai.foot":
+    "AI の発言は表示している間だけ手元の記録から読みます。保存せず、LLM・サーバー・テレメトリにも送りません。",
   "ai.hover.click": "クリックで詳細",
   "ai.hover.idleAi": "うち放置 {idle} · AI {ai}",
   "ai.detail": "AI の作業",
@@ -550,10 +551,10 @@ export const ja: Dict = {
   "settings.data.export.hint": "turnlane export --json で全テーブルを JSON Lines で書き出します。",
   "settings.data.privacy": "プライバシー",
   "settings.data.privacy.hint":
-    "データはすべてこの Mac に置きます。会話の文は Mac の外に出しません。保存するのは下の「待ちの中身」だけ（伏せ字の後）で、アカウントもサーバーもありません。",
+    "データはこの Mac に保存します。Turnlane は会話の文を LLM・サーバー・テレメトリに送りません。保存するのは下の「待ちの中身」だけ（伏せ字の後）で、アカウントもサーバーもありません。",
   "settings.data.storeDetail": "待ちの中身を保存する",
   "settings.data.storeDetail.hint":
-    "伏せ字をかけた後の、あなたの指示の 1 行目・AI の問いと選択肢・許可を求めたツールとコマンド・エラーの種類だけをこの Mac に保存します。件名が 1 日の中で変わらず、Claude Code が記録を消した後も件名と待ちの中身が残ります。AI の発言の本文・差分・ファイルの中身は保存しません。外には送りません。オフにすると表示する間だけ記録から読みます。",
+    "伏せ字をかけた後の、あなたの指示の 1 行目・AI の問いと選択肢・許可を求めたツールとコマンド・エラーの種類だけをこの Mac に保存します。件名が 1 日の中で変わらず、Claude Code が記録を消した後も件名と待ちの中身が残ります。AI の発言の本文・差分・ファイルの中身は保存しません。どれも LLM・サーバー・テレメトリには送りません。オフにすると表示する間だけ記録から読みます。",
   "settings.data.storeDetail.counts": "保存している指示 {instructions} 件 · 待ちの中身 {waits} 件",
   "settings.data.storeDetail.clear": "待ちの中身を消す",
   "settings.data.storeDetail.clearBody":
@@ -587,7 +588,7 @@ export const ja: Dict = {
   "settings.sources.report.none": "まだ報告はありません。",
   "settings.sources.report.item": "{source}（{count} 件）",
   "settings.sources.hint":
-    "Claude Code と Codex のフォルダから見つけたもの。プロファイルごとに1行です。データはこの Mac の外に出ません。",
+    "Claude Code と Codex のフォルダから見つけたもの。プロファイルごとに1行です。データは LLM・サーバー・テレメトリに送りません。",
   "settings.sources.rescan": "再検出",
   "settings.sources.import": "取り込む",
   "settings.sources.skip": "除外",
@@ -713,10 +714,10 @@ export const ja: Dict = {
   "settings.scratchDirs.remove": "外す",
   "settings.privacy": "セッションの題名を保存",
   "settings.privacy.hint":
-    "オフにするとブランチ名だけを残します。会話の本文はどちらでも保存も送信もしません。",
+    "オフにするとブランチ名だけを残します。会話の本文はどちらでも保存せず、LLM・サーバー・テレメトリにも送りません。",
   "settings.turn.showDetail": "行に中身を出す",
   "settings.turn.showDetail.hint":
-    "許可を求めているコマンドや AI の問いを、自分の番の行とメニューバーに出します。外には送りません（保存は 設定 › データ の「待ちの中身を保存する」）。",
+    "許可を求めているコマンドや AI の問いを、自分の番の行とメニューバーに出します。LLM・サーバー・テレメトリには送りません（保存は 設定 › データ の「待ちの中身を保存する」）。",
   "answer.title": "答える",
   "answer.action": "答える",
   "answer.send": "送る",
@@ -1355,9 +1356,9 @@ export const ja: Dict = {
   "onb.notNow": "今はしない",
   "onb.continue": "続ける",
   "onb.starting": "始めています…",
-  "onb.privacyLine": "会話の本文は保存も送信もしません。",
+  "onb.privacyLine": "会話の本文は保存せず、LLM・サーバー・テレメトリにも送りません。",
   "onb.kept": "保存するもの",
-  "onb.neverKept": "保存も送信もしないもの",
+  "onb.neverKept": "保存もサーバーへの送信もしないもの",
   "onb.kept.titles": "セッションの題名",
   "onb.kept.repos": "リポジトリとブランチの名前",
   "onb.kept.times": "時刻",
@@ -1367,7 +1368,7 @@ export const ja: Dict = {
   "onb.never.prompts": "プロンプト",
   "onb.never.code": "コード",
   "onb.never.files": "ファイルの中身",
-  "onb.staysHere": "すべてこの Mac の中に置きます。",
+  "onb.staysHere": "データはこの Mac に保存し、サーバーには送りません。",
   "onb.seeAll": "Turnlane が保存するものをすべて見る",
   "onb.titlesOff":
     "セッションの題名は 設定 › AI の取り込み で保存しないようにできます。そのときはブランチの名前だけを出します。",

@@ -21,15 +21,16 @@ English summaries: [README.en.md](README.en.md).
 | [0015](./0015-extension-points-and-separately-licensed-additions.md) | 本体に拡張点を持たせ、公式の配布物には別ライセンスの追加（拡張）を組み込めるようにする | Accepted（Amends 0008。D-108・D-110。Amended by 0017: 版の上げ方。Amended by 0024: 記録を範囲で読む・次の指示と答えの部品） |
 | [0016](./0016-rename-to-turnlane.md) | 名前を Turnlane に変え、旧名（dayline）の導入を self-install で移す | Accepted（Amends 0011, 0012。D-089・D-091・D-124・D-127。移行のコードは公開前に外した: D-203） |
 | [0017](./0017-extension-api-version-rule.md) | 拡張点の版（EXT_API_VERSION）は、足すときは上げず、変える・消すときに上げる | Accepted（Amends 0015） |
-| [0018](./0018-bounded-local-storage-of-wait-details.md) | 会話の文は Mac の外に出さない。手元には限定した待ちの中身（指示の 1 行目・問い・許可のコマンド・エラーの種類）だけを保存する | Accepted（Amends 0005。D-218） |
+| [0018](./0018-bounded-local-storage-of-wait-details.md) | 会話の文は Mac の外に出さない。手元には限定した待ちの中身（指示の 1 行目・問い・許可のコマンド・エラーの種類）だけを保存する | Accepted（Amends 0005。D-218。Amended by 0027: 利用者がペアリングした端末にだけ、暗号化して送ってよい） |
 | [0019](./0019-answer-from-turnlane.md) | Turnlane から答える: 答えは端末のタブに文字として届ける。自動では送らない（問いの全文は表示の瞬間に読み、答えは保存しない） | Accepted（D-238。Amended by 0023: 許可と選択肢の問いは hook で返す。Amended by 0026: 広げた画面は前のやり取りも読む） |
 | [0020](./0020-asked-back-and-back-to-turn.md) | 問い返しは閉じずに待つ（保存した指示の 1 行目で判定。パーサの版は上げない）。閉じた行は手で自分の番に戻せる | Accepted（Issue #3） |
 | [0021](./0021-report-from-own-scripts-and-agents.md) | 自分のスクリプト・エージェントの報告を、もう 1 つの取り込み元（spool と report アダプタ）として扱う。口は CLI・MCP・HTTP の 3 つで型は 1 つ | Accepted（Amended by 0022: ask_user に限り答えを AI に戻す） |
 | [0022](./0022-ask-user-with-figures.md) | 図つきの問い（MCP の ask_user）: 答えをツールの結果で AI に戻す。問い・図・答えはデーモンのメモリにだけ持ち、図は sandbox と CSP の枠で描く | Accepted（Amends 0021。Amended by 0025: 拡張も読んで答えられる） |
 | [0023](./0023-answer-through-the-permission-hook.md) | hook で答える: Claude Code の許可と選択肢の問いは PermissionRequest の hook で返す（端末に打てない Agent SDK のアプリにも届く。待ちと答えはデーモンのメモリだけ） | Accepted（D-364。Amends 0019） |
-| [0024](./0024-extension-reads-session-record-and-sends-through-answer.md) | 拡張はセッションの記録を範囲で読める（呼ばれるたびに読み、保存しない）。次の指示と答えは本体と同じ確かめを通し、本体は自分から送らない | Accepted（Amends 0015。版は上げない: 0017。Amended by 0026: 広げた画面も同じ関数で読む） |
-| [0025](./0025-extension-reads-and-answers-ask-user.md) | 拡張は開いている図つきの問いを読み、画面と同じ関数で答え・閉じられる（中身は今までどおりデーモンのメモリにだけ。本体も拡張も保存しない。待ちは `askUser` で問いを示す） | Accepted（Amends 0022・0015。版は上げない: 0017） |
+| [0024](./0024-extension-reads-session-record-and-sends-through-answer.md) | 拡張はセッションの記録を範囲で読める（呼ばれるたびに読み、保存しない）。次の指示と答えは本体と同じ確かめを通し、本体は自分から送らない | Accepted（Amends 0015。版は上げない: 0017。Amended by 0026: 広げた画面も同じ関数で読む。決定 6 の改めは 0027） |
+| [0025](./0025-extension-reads-and-answers-ask-user.md) | 拡張は開いている図つきの問いを読み、画面と同じ関数で答え・閉じられる（中身は今までどおりデーモンのメモリにだけ。本体も拡張も保存しない。待ちは `askUser` で問いを示す） | Accepted（Amends 0022・0015。版は上げない: 0017。決定 5 の改めは 0027） |
 | [0026](./0026-expanded-detail-reads-the-conversation-back.md) | 広げた画面は会話をさかのぼって読める（画面が求めたときに、拡張の部品と同じ関数で記録を範囲で読む。保存しない・ログに出さない） | Accepted（Amends 0024 の決定 5・0019 の Decision 10） |
+| [0027](./0027-send-conversation-only-to-paired-devices.md) | 会話の文を、利用者がペアリングした端末にだけ送る（拡張の口は既定オフ。オンにする・端末を足す・外すは Mac の画面で。中身は端末ごとの鍵で暗号化し、経路は利用者が用意し、作者は中継もサーバーも動かさない。端末も口も中身を保存せず、ログにも出さない。LLM・作者・中継・テレメトリに送らないことは変えない） | Accepted（Amends 0018 の決定 1） |
 | [0028](./0028-shown-state-off-turn.md) | 自分の番に無い「自分の番」「入力待ち」は、画面に出す状態をデーモンの 1 か所（`offTurn`）で決め、人が対応を済ませたものは「対応済み」と完了の色で出す（状態の列・集計は変えない。拡張も同じ値を読む。追記: CLI・MCP・頼んだタスクの AI の札も同じ値を読み、MCP は完了の側の状態と理由で返す。追記 2: 利用上限で止まったものも CLI・MCP が画面と同じ判定で `rate_limit` を返す） | Accepted（版は上げない: 0017） |
 | [0029](./0029-attach-images-to-an-instruction.md) | 次の指示に画像を添える（Mac の画面が落とした・貼った画像をデーモンが一時の場所に書き、パスを文字として入力欄に入れる。中身で png / jpeg / gif / webp を確かめ 10MB まで。24 時間で消す。画面のクッキーだけが呼べる。配達の経路は変えない） | Accepted |
 

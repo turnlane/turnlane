@@ -79,7 +79,7 @@ export const AGENTS = [
 
 const USAGE: Record<string, string> = {
   NSCalendarsFullAccessUsageDescription:
-    "Turnlane shows your calendar events next to your tasks and AI work, and does not count AI waits during your meetings as idle time. Events stay on this Mac.",
+    "Turnlane shows your calendar events next to your tasks and AI work, and does not count AI waits during your meetings as idle time. Turnlane does not send events to any server.",
   NSAppleEventsUsageDescription:
     "Turnlane opens a new tab in your terminal or editor when you ask an AI to work on a task or reopen a session.",
 };

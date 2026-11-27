@@ -29,7 +29,7 @@
 | 範囲外 | Claude Desktop の `local_*.json` アダプタ（Code タブのセッションは Claude Code の設定ディレクトリから取り込まれる。Cowork は対象外）、週次レビュー、チュートリアル的なツアー |
 | 既存の利用者 | DB に取り込みのカーソルがある環境（オーナー）は、マイグレーションでオンボーディングを `done` にして出さない（5.1） |
 | 文言 | 英語が正（D-023）。この文書の日本語は意味の説明 |
-| 原則 | 祝わない・擬人化しない（デザインシステム）。許可は急かさず、すべて後回しにできる。会話の本文を保存も送信もしないことを、同意の画面で具体的に示す（ADR 0005）。「読まない」とは書かない（記録のファイルは読むため） |
+| 原則 | 祝わない・擬人化しない（デザインシステム）。許可は急かさず、すべて後回しにできる。会話の本文を保存せず、LLM・サーバー・テレメトリにも送らないことを、同意の画面で具体的に示す（ADR 0005・ADR 0027）。「読まない」とは書かない（記録のファイルは読むため） |
 
 ---
 
@@ -189,11 +189,11 @@ O1 Welcome ──Get started──▶ O2 取り込み元と同意 ──Import�
 │   Your day and your AI agents' work, on one timeline.        │
 │                                                              │
 │   [file]  Reads Claude Code and Codex session logs on this Mac.
-│           Conversation text is never saved or sent.          │
+│           Conversation text is never saved, or sent to an LLM, a server, or telemetry.
 │   [clock] Runs a small background process.                   │
 │           So nothing is missed while the window is closed.   │
 │   [laptop] No account.                                       │
-│           Everything stays on this Mac.                      │
+│           Your data is kept on this Mac and never sent to a server.
 │                                          [ Get started ⏎ ]   │
 │   macOS will tell you Turnlane added a background item. That's this process.
 └──────────────────────────────────────────────────────────────┘
@@ -218,11 +218,11 @@ O1 Welcome ──Get started──▶ O2 取り込み元と同意 ──Import�
  Claude Desktop: sessions from its Code tab are already in Default (~/.claude).
  Missing a folder? Choose a folder…
 
- ┌ Kept ──────────────────────────┬ Never kept or sent ───────────┐
+ ┌ Kept ──────────────────────────┬ Never kept or sent to a server ┐
  │ session titles, repository and │ conversation text, prompts,   │
  │ branch names, times, PR numbers, counts │ code, file contents  │
  └────────────────────────────────┴───────────────────────────────┘
- Everything stays on this Mac. See everything Turnlane keeps
+ Your data is kept on this Mac and never sent to a server. See everything Turnlane keeps
 
         Only the last 7 days are read now. New sessions are added as they happen.
                               [ Not now ]   [ Import the last 7 days ⏎ ]
@@ -232,7 +232,7 @@ O1 Welcome ──Get started──▶ O2 取り込み元と同意 ──Import�
 - 主ボタンで同意（`consentedAt` と、チェックした取り込み元を記録）→ O3。チェックを外した元は `enabled=0`。全部外したら主ボタンは押せず、ボタンの上に「Nothing selected. Not now skips import; you can start it later in Settings.」を出す（D-184）。
 - `Not now`: 同意しないまま O4 へ進む。ボードは空で、AI の空状態が「Start importing →」で O2 に戻す。
 - O2 には `Back` を出さない（D-184）。
-- 「See everything Turnlane keeps」は外部のページではなくポップオーバー（保存するもの・保存も送信もしないものと、題名の保存を止める設定の1文）。
+- 「See everything Turnlane keeps」は外部のページではなくポップオーバー（保存するもの・保存もサーバーへの送信もしないものと、題名の保存を止める設定の1文）。
 
 状態: 検出中（スケルトン）/ 検出あり / 片方だけ（「Codex wasn't found. If you start using it, Turnlane picks it up automatically.」）/ **O2-empty**（0件: 題名「No Claude Code or Codex sessions yet」、`Choose a folder…`（`CLAUDE_CONFIG_DIR` を別の場所にしている人向け）、主ボタンは `Continue`。`Continue` は空の一覧で同意を記録し、見つかったときから読む。`Not now` は何も読まない。D-181）/ 一部の元が読めない（行に ⚠ と理由、チェック不可）/ フォルダの選び間違い（赤の1行と `Choose another…`）。
 
@@ -253,7 +253,7 @@ O1 Welcome ──Get started──▶ O2 取り込み元と同意 ──Import�
  │ acme-web · fix/… 1h40m                                                    │
  └──────────┴──────────┴──────────┴──────────┴──────────┴──────────┴──────────┘
  Claude Code · Default 84 ✓ · Claude Code · acme 12 ✓ · Codex 18 ⟳
- Conversation text is never saved or sent.
+ Conversation text is never saved, or sent to an LLM, a server, or telemetry.
 
  ← Back                                    [ Skip the rest ]   [ Continue ⏎ ]
 ```

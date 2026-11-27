@@ -67,8 +67,10 @@ async function run(t: Ctx) {
       !(await page.getByTestId("onb-continue").isDisabled()),
   );
   t.check(
-    "conversation text is never saved or sent",
-    (await page.locator("body").innerText()).includes("Conversation text is never saved or sent."),
+    "conversation text is never saved, or sent to an LLM, a server, or telemetry",
+    (await page.locator("body").innerText()).includes(
+      "Conversation text is never saved, or sent to an LLM, a server, or telemetry.",
+    ),
   );
 
   // ⌘[ で O2 に戻り、もう一度取り込むと O3

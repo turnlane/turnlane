@@ -495,8 +495,8 @@ export async function doctorCommand(
   if (stored)
     env.out(
       tr(
-        `Stored wait details (masked, never sent): ${stored.instructions} instruction lines, ${stored.waits} waits`,
-        `保存した待ちの中身（伏せ字の後、外には送らない）: 指示 ${stored.instructions} 件、待ち ${stored.waits} 件`,
+        `Stored wait details (masked, not sent to an LLM, a server, or telemetry): ${stored.instructions} instruction lines, ${stored.waits} waits`,
+        `保存した待ちの中身（伏せ字の後、LLM・サーバー・テレメトリには送らない）: 指示 ${stored.instructions} 件、待ち ${stored.waits} 件`,
       ),
     );
   if (reportBacklog > 0)

@@ -23,8 +23,8 @@
   <key>LSUIElement</key>
   <true/>
   <key>NSCalendarsFullAccessUsageDescription</key>
-  <string>Turnlane shows your calendar events next to your tasks and AI work, and does not count AI waits during your meetings as idle time. Events stay on this Mac.</string>
+  <string>Turnlane shows your calendar events next to your tasks and AI work, and does not count AI waits during your meetings as idle time. Turnlane does not send events to any server.</string>
   <key>NSCalendarsUsageDescription</key>
-  <string>Turnlane shows your calendar events next to your tasks and AI work. Events stay on this Mac.</string>
+  <string>Turnlane shows your calendar events next to your tasks and AI work. Turnlane does not send events to any server.</string>
 </dict>
 </plist>

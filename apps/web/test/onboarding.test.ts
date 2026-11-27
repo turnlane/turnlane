@@ -179,9 +179,13 @@ describe("小さな整形", () => {
     expect(visibleCount(8, 5)).toEqual({ shown: 4, more: 4 });
   });
 
-  test("文言: 会話の本文は保存も送信もしない。範囲は7日だけ。Cowork を出さない（D-181・D-186）", () => {
-    expect(translate("en", "onb.privacyLine")).toBe("Conversation text is never saved or sent.");
-    expect(translate("ja", "onb.privacyLine")).toBe("会話の本文は保存も送信もしません。");
+  test("文言: 会話の本文は保存せず、LLM・サーバー・テレメトリに送らない。範囲は7日だけ。Cowork を出さない（D-181・D-186）", () => {
+    expect(translate("en", "onb.privacyLine")).toBe(
+      "Conversation text is never saved, or sent to an LLM, a server, or telemetry.",
+    );
+    expect(translate("ja", "onb.privacyLine")).toBe(
+      "会話の本文は保存せず、LLM・サーバー・テレメトリにも送りません。",
+    );
     expect(translate("en", "onb.sources.import")).toBe("Import the last 7 days");
     expect(translate("ja", "onb.sources.import")).toBe("直近7日分を取り込む");
     for (const l of ["en", "ja"] as const) {

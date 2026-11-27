@@ -453,7 +453,7 @@ export const en = {
   "ai.pr.review": "Awaiting review",
   "ai.makeTask": "Make it my task",
   "ai.foot":
-    "Turnlane reads the AI's words from the session log on this Mac only while they're shown, and never saves or sends them.",
+    "Turnlane reads the AI's words from the session log on this Mac only while they're shown, never saves them, and never sends them to an LLM, a server, or telemetry.",
   "ai.hover.click": "Click for details",
   "ai.hover.idleAi": "Idle {idle} · AI {ai}",
   "ai.detail": "AI work",
@@ -576,10 +576,10 @@ export const en = {
   "settings.data.export.hint": "turnlane export --json writes every table as JSON Lines.",
   "settings.data.privacy": "Privacy",
   "settings.data.privacy.hint":
-    "Everything stays on this Mac. Conversation text never leaves your Mac. Only the masked wait details below are stored, and Turnlane has no account or server.",
+    "Your data is kept on this Mac. Turnlane never sends conversation text to an LLM, a server, or telemetry. Only the masked wait details below are stored, and Turnlane has no account or server.",
   "settings.data.storeDetail": "Keep what the AI waited on",
   "settings.data.storeDetail.hint":
-    "Stores only, after masking: the first line of each of your instructions, the AI's question and options, the tool and command it asked to run, and the error kind. Names stay the same all day and survive Claude Code deleting its logs. AI replies, diffs and file contents are never stored. Nothing leaves your Mac. Turn off to read from the session logs only while shown.",
+    "Stores only, after masking: the first line of each of your instructions, the AI's question and options, the tool and command it asked to run, and the error kind. Names stay the same all day and survive Claude Code deleting its logs. AI replies, diffs and file contents are never stored. None of it is sent to an LLM, a server, or telemetry. Turn off to read from the session logs only while shown.",
   "settings.data.storeDetail.counts": "{instructions} instructions · {waits} waits stored",
   "settings.data.storeDetail.clear": "Delete stored details",
   "settings.data.storeDetail.clearBody":
@@ -613,7 +613,7 @@ export const en = {
   "settings.sources.report.none": "No reports yet.",
   "settings.sources.report.item": "{source} ({count})",
   "settings.sources.hint":
-    "Found from your Claude Code and Codex folders, one row per profile. Nothing leaves this Mac.",
+    "Found from your Claude Code and Codex folders, one row per profile. Nothing is sent to an LLM, a server, or telemetry.",
   "settings.sources.rescan": "Rescan",
   "settings.sources.import": "Import",
   "settings.sources.skip": "Skip",
@@ -741,10 +741,11 @@ export const en = {
   "settings.scratchDirs.placeholder": "~/scratch",
   "settings.scratchDirs.remove": "Remove",
   "settings.privacy": "Store session titles",
-  "settings.privacy.hint": "Off keeps only branch names. Conversation text is never saved or sent.",
+  "settings.privacy.hint":
+    "Off keeps only branch names. Conversation text is never saved, or sent to an LLM, a server, or telemetry.",
   "settings.turn.showDetail": "Show what the AI is waiting on",
   "settings.turn.showDetail.hint":
-    "Show the command or question an AI is waiting on in Your turn and the menu bar. It never leaves your Mac (storing is under Settings › Data › Keep what the AI waited on).",
+    "Show the command or question an AI is waiting on in Your turn and the menu bar. It is never sent to an LLM, a server, or telemetry (storing is under Settings › Data › Keep what the AI waited on).",
   "answer.title": "Answer",
   "answer.action": "Answer",
   "answer.send": "Send",
@@ -1391,9 +1392,9 @@ export const en = {
   "onb.notNow": "Not now",
   "onb.continue": "Continue",
   "onb.starting": "Starting…",
-  "onb.privacyLine": "Conversation text is never saved or sent.",
+  "onb.privacyLine": "Conversation text is never saved, or sent to an LLM, a server, or telemetry.",
   "onb.kept": "Kept",
-  "onb.neverKept": "Never kept or sent",
+  "onb.neverKept": "Never kept or sent to a server",
   "onb.kept.titles": "Session titles",
   "onb.kept.repos": "Repository and branch names",
   "onb.kept.times": "Times",
@@ -1403,7 +1404,7 @@ export const en = {
   "onb.never.prompts": "Prompts",
   "onb.never.code": "Code",
   "onb.never.files": "File contents",
-  "onb.staysHere": "Everything stays on this Mac.",
+  "onb.staysHere": "Your data is kept on this Mac and never sent to a server.",
   "onb.seeAll": "See everything Turnlane keeps",
   "onb.titlesOff":
     "Session titles can be turned off in Settings › AI import. Then only branch names are shown.",

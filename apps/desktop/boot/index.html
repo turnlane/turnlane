@@ -303,7 +303,7 @@
       <p class="lead" data-w="lead">Your day and your AI agents' work, on one timeline.</p>
       <div class="row">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
-        <div><p data-w="r1">Reads Claude Code and Codex session logs on this Mac.</p><p class="sub" data-w="r1s">Conversation text is never saved or sent.</p></div>
+        <div><p data-w="r1">Reads Claude Code and Codex session logs on this Mac.</p><p class="sub" data-w="r1s">Conversation text is never saved, or sent to an LLM, a server, or telemetry.</p></div>
       </div>
       <div class="row">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
@@ -311,7 +311,7 @@
       </div>
       <div class="row">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/></svg>
-        <div><p data-w="r3">No account.</p><p class="sub" data-w="r3s">Everything stays on this Mac.</p></div>
+        <div><p data-w="r3">No account.</p><p class="sub" data-w="r3s">Your data is kept on this Mac and never sent to a server.</p></div>
       </div>
 
       <!-- 通常・起動中 -->
@@ -408,11 +408,11 @@
         const WJA = {
           lead: "自分の一日と AI の作業を、ひとつの時間軸に。",
           r1: "この Mac の Claude Code と Codex のセッションの記録を読みます。",
-          r1s: "会話の本文は保存も送信もしません。",
+          r1s: "会話の本文は保存せず、LLM・サーバー・テレメトリにも送りません。",
           r2: "小さなバックグラウンドのプロセスを動かします。",
           r2s: "窓を閉じている間も取りこぼさないためです。",
           r3: "アカウントは要りません。",
-          r3s: "すべてこの Mac の中に置きます。",
+          r3s: "データはこの Mac に保存し、サーバーには送りません。",
           start: "はじめる",
           starting: "起動しています…",
           hint: "macOS が『バックグラウンド項目を追加しました』と知らせます。このプロセスのことです。",

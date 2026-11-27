@@ -20,7 +20,7 @@ Turnlane は、自分の予定・タスクと AI エージェント（Claude Cod
 
 1. **仕様の正は `docs/spec/` と `docs/adr/`**。コードと仕様が食い違ったら仕様に合わせるか、仕様の変更を提案する。DDL・IF の正は phase0-plan.md。
 2. **仕様の変更・スコープの追加は PO に確認する**。PO は別の（非公開の）リポジトリで判断している。勝手に仕様を広げない。ADR の決定を変える場合は既存 ADR を書き換えず、新しい ADR を提案する。
-3. **会話本文を扱わない**。AI セッションの本文（`message.content`、`prompt`、`text`、`last_assistant_message`、`tool_input` 等）を DB・ログ・spool・エクスポート・テスト出力に入れない。読むキーは各アダプタの `allowlist` で宣言し、抽出は `packages/collectors/src/allowlist.ts` の関数で行う。詳細は ADR 0005。例外は ADR 0018 の限定した保存だけ（伏せ字の後の 自分の指示の 1 行目・AI の問いと選択肢・許可のツールとコマンドの 1 行目・エラーの種類を `ai_instruction`・`wait_detail` に。設定 `turn.store_detail` でオフにできる）。どの文も Mac の外（LLM・サーバー・SSE の notify・AI 要約）には出さない。
+3. **会話本文を扱わない**。AI セッションの本文（`message.content`、`prompt`、`text`、`last_assistant_message`、`tool_input` 等）を DB・ログ・spool・エクスポート・テスト出力に入れない。読むキーは各アダプタの `allowlist` で宣言し、抽出は `packages/collectors/src/allowlist.ts` の関数で行う。詳細は ADR 0005。例外は ADR 0018 の限定した保存だけ（伏せ字の後の 自分の指示の 1 行目・AI の問いと選択肢・許可のツールとコマンドの 1 行目・エラーの種類を `ai_instruction`・`wait_detail` に。設定 `turn.store_detail` でオフにできる）。どの文も Mac の外（LLM・サーバー・SSE の notify・AI 要約）には出さない。唯一の例外は、拡張の口を利用者がオンにし、Mac の画面でペアリングした端末に、端末ごとの鍵で暗号化して送ることで、本体のコードはこれをしない（ADR 0027）。
 4. **認証情報を扱わない**。`auth.json`、`*.key`、`Cookies*`、`*token*` などは開かない。開発中の調査でも実データの本文や秘密を出力しない（構造確認は ai-session-ingestion.md の付録のような本文を出さないコマンドで行う）。
 5. **実データをコミットしない**。テスト用フィクスチャは必ず `packages/collectors/scripts/anonymize.ts` で匿名化してから `packages/collectors/test/fixtures/` に置く。個人のパス・ユーザー名・リポジトリ名を含めない。
 6. **ユーザー環境を壊さない**。他ツールの hooks 設定ファイル（Claude の `settings.json`、Codex の `hooks.json`）は識別子付きで Turnlane のエントリだけを冪等に追加・削除し、書き換え前にバックアップを取る。設定ファイルに未知キーを足さず（識別は command 文字列の `--managed-by turnlane`）、Turnlane のグループは配列の末尾に足す（phase0-plan 3.6.1）。`cleanupPeriodDays` など他ツールの設定を勝手に変えない。

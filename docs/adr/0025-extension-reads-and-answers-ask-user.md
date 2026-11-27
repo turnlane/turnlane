@@ -1,6 +1,6 @@
 # ADR 0025: 拡張は開いている図つきの問いを読み、答えを返せる（中身は今までどおりデーモンのメモリにだけ）
 
-- ステータス: Accepted（PO の依頼。2026-11-26）
+- ステータス: Accepted（PO の依頼。2026-11-26）。決定 5 が求めていた ADR 0018 の決定 1 と README の Privacy の改めは [ADR 0027](./0027-send-conversation-only-to-paired-devices.md) で行った（利用者がペアリングした端末にだけ、暗号化して送ってよい。拡張も問いの中身を保存しないことは変えない）
 - 日付: 2026-11-26
 - 関係: Amends [ADR 0022](./0022-ask-user-with-figures.md)（Decision 2 の「画面だけが読む」を、拡張の部品にも広げる。Decision 8 との関係は下の 5）。Amends [ADR 0015](./0015-extension-points-and-separately-licensed-additions.md)（決定 1 の部品の一覧に足す）。[ADR 0017](./0017-extension-api-version-rule.md) の決定 1 に当たるので `EXT_API_VERSION` は上げない。[ADR 0024](./0024-extension-reads-session-record-and-sends-through-answer.md) の決定 5・6 をそのまま使う
 
