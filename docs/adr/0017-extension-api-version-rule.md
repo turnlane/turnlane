@@ -51,3 +51,10 @@
 
 - `ExtDeps.ai.asks`（既存の `ai` に足す部品。`list`・`get`・`figure`・`answer`・`dismiss`・`subscribe`）、型 `ExtAskBrief`・`ExtAskView`・`ExtAskFigure`・`ExtAskChange`
 - `WaitResponse.askUser?`（`ai.wait` が返す型の任意のフィールド。既存の値の意味は変えない）
+
+## 追記（2026-11-27）: 自分の番に無い訳（offTurn）と猶予中の問いの一覧は版を上げない
+
+次の追加は決定 1 の「新しいメソッドを足す」「拡張に渡す型に任意のフィールドを足す」に当たるので `EXT_API_VERSION` は 2 のまま（テスト用の拡張の版も同じ）。中身は [ADR 0028](./0028-shown-state-off-turn.md) と [m2-api.md](../spec/m2-api.md) 28 章。
+
+- `ExtDeps.graceQueue()`（新しいメソッド）
+- `AiItemSummary.offTurn?`（`day.get` が返す AI の作業の帯の項目の任意のフィールド。既存の `status`・`reason` の値と意味は変えない）

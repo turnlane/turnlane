@@ -99,6 +99,7 @@ export const ja: Dict = {
   "status.needs_input": "ブロック中",
   "status.your_turn": "自分の番",
   "status.done": "完了",
+  "status.handled": "対応済み",
   "status.error": "エラー",
   "status.estimated": "推定",
 
@@ -1643,6 +1644,7 @@ export const ja: Dict = {
   "ai.live.label.input": "入力待ち",
   "ai.live.label.error": "エラー · 対応不要にした",
   "ai.live.label.done": "完了 · プロセスが残っている",
+  "ai.live.label.handled": "対応済み · プロセスが残っている",
   "ai.live.label.estimated": "~ 止まった",
   "ai.live.label.limit": "利用上限",
   "ai.live.label.unmerged": "worktree · 未マージ",

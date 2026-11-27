@@ -20,6 +20,7 @@ import {
   fmtDuration,
   type Interval,
   layoutAiLane,
+  shownItem,
   spansOf,
   type WorkItemStatus,
 } from "@turnlane/core/web";
@@ -83,7 +84,8 @@ export interface Block {
 /** ひと続きの作業のブロック（持ち越しは開いている待ちの始まりに 20px で置く） */
 export function blocksOf(day: DayColumn, now: number): Block[] {
   const out: Block[] = [];
-  for (const item of day.aiLane ?? []) {
+  // 対応を済ませた項目（自分の番に無い your_turn・needs_input）は完了として描く（ADR 0028。判定はデーモン）
+  for (const item of (day.aiLane ?? []).map(shownItem)) {
     // 自分を待って止まっている間（needs_input）は実行のブロックを待ちの始まりで切る（待ち線で描く）
     const blockedAt =
       item.status === "needs_input" ? item.waits.find((w) => w.open)?.start : undefined;

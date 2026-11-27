@@ -146,12 +146,24 @@ export interface SourceBadge {
   project?: string;
 }
 
+/**
+ * 自分の番に無い your_turn・needs_input の訳（off-turn.ts、ADR 0028）: grace = 猶予中の問い、ai_done = AI 完了（PR・変更の
+ * 確認、Stop で終わった）、handled = 人が対応を済ませた（画面は「対応済み」）
+ */
+export type OffTurn = "grace" | "ai_done" | "handled";
+
 export interface AiItemSummary {
   id: string;
   title: string | null;
   titleSource: string | null;
+  /** 作業項目の状態（DB の値のまま。集計・CLI・MCP と同じ）。画面に出す状態は offTurn と合わせて決める（shownItem） */
   status: WorkItemStatus;
   reason: string | null;
+  /**
+   * status が your_turn・needs_input なのに自分の番（GET /api/queue の items）に無いとき、その訳（ADR 0028）。自分の番に
+   * 有る・ほかの状態・古いデーモンでは省く
+   */
+  offTurn?: OffTurn;
   estimated: boolean;
   sources: SourceBadge[];
   repoRoot: string | null;

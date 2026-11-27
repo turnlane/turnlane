@@ -187,14 +187,16 @@ export function runningKind(x: Pick<LiveItem, "reason">): "running" | "subOnly" 
 /**
  * 止まっている行の札: limit = 利用上限で止まっている（done · rate_limit。完了とは出さない）/
  * estimated = プロセスの有無が分からない（推定）/ error = エラーのまま（自分の番は対応不要にした）/
- * done = 完了でプロセスが残っている / input = 入力待ち（プロセスあり、自分の番なし）
+ * done = 完了でプロセスが残っている / handled = 対応済み（自分の番に無い your_turn・needs_input。ADR 0028）でプロセスが
+ * 残っている / input = 入力待ち（プロセスあり、自分の番なし。猶予中など）
  */
 export function stoppedKind(
-  x: Pick<LiveItem, "process" | "status"> & Partial<Pick<LiveItem, "reason">>,
-): "limit" | "estimated" | "error" | "done" | "input" {
+  x: Pick<LiveItem, "process" | "status"> & Partial<Pick<LiveItem, "reason" | "offTurn">>,
+): "limit" | "estimated" | "error" | "done" | "handled" | "input" {
   if (x.status === "done" && x.reason === "rate_limit") return "limit";
   if (x.process !== "alive") return "estimated";
   if (x.status === "error") return "error";
+  if (x.offTurn === "handled" || (x.status === "done" && x.reason === "handled")) return "handled";
   if (x.status === "done") return "done";
   return "input";
 }

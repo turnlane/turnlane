@@ -1,6 +1,6 @@
 /** ⌘K の検索（GET /api/search。m2-api.md 17章、M2-15）。本文は扱わない（題名・リポジトリ・ブランチ・PR 番号だけ） */
 import { z } from "zod";
-import type { SourceBadge, TaskView } from "./board.ts";
+import type { OffTurn, SourceBadge, TaskView } from "./board.ts";
 import type { EpochMs, LocalDate, ReadMeta, WorkItemStatus } from "./common.ts";
 
 export const SEARCH_LIMIT_DEFAULT = 5;
@@ -19,6 +19,8 @@ export interface SearchAiItem {
   id: string;
   title: string | null;
   status: WorkItemStatus;
+  /** 自分の番に無い your_turn・needs_input の訳（AiItemSummary.offTurn と同じ。ADR 0028） */
+  offTurn?: OffTurn;
   estimated: boolean;
   sources: SourceBadge[];
   /** リポジトリ名（repo_root の末尾） */

@@ -12,6 +12,7 @@ import {
   type WorkdayRule,
 } from "@turnlane/core";
 import type { AiSystem } from "../ai.ts";
+import { type OffTurnMap, withOffTurn } from "../derive/off-turn.ts";
 import { lastWorkedDate } from "../derive/views.ts";
 import type { PlannerDeps } from "../http/planner-routes.ts";
 import type { SseHub } from "../http/sse.ts";
@@ -47,6 +48,18 @@ export function createPlanner(o: {
 } {
   const settings = () => readSettings(o.mutate.db);
   const ai = o.ai;
+  // 画面に出す状態（ADR 0028）: AI 項目に、自分の番に無い your_turn・needs_input の訳を付ける
+  const offTurn = (): OffTurnMap => ai?.deps.offTurn?.() ?? new Map();
+  const markBoard = <B extends { days: { aiLane?: { id: string }[] | null }[] }>(b: B): B => {
+    const m = offTurn();
+    if (m.size === 0) return b;
+    return {
+      ...b,
+      days: b.days.map((d) =>
+        d.aiLane ? { ...d, aiLane: d.aiLane.map((x) => withOffTurn(x, m)) } : d,
+      ),
+    };
+  };
   const tasks = new TaskService({
     sqlite: o.sqlite,
     mutate: o.mutate,
@@ -103,7 +116,7 @@ export function createPlanner(o: {
     board: (from, to) => {
       const s = settings();
       const rule = o.workdays?.().rule ?? { weekdays: s.workdays, holidays: new Set<string>() };
-      return buildBoard(o.sqlite, s, o.clock.now(), o.hub.rev, from, to, rule);
+      return markBoard(buildBoard(o.sqlite, s, o.clock.now(), o.hub.rev, from, to, rule));
     },
     boardAround: (around) => {
       const s = settings();
@@ -113,14 +126,22 @@ export function createPlanner(o: {
       const next = nextWorkday(around, rule) ?? addDays(around, 1);
       const b = buildBoard(o.sqlite, s, o.clock.now(), o.hub.rev, prev, next, rule);
       const keep = new Set([prev, around, next]);
-      return { ...b, days: b.days.filter((d) => keep.has(d.date)) };
+      return markBoard({ ...b, days: b.days.filter((d) => keep.has(d.date)) });
     },
     day: (date) => {
       const s = settings();
       const rule = o.workdays?.().rule ?? { weekdays: s.workdays, holidays: new Set<string>() };
-      return buildDay(o.sqlite, s, o.clock.now(), o.hub.rev, date, rule);
+      const r = buildDay(o.sqlite, s, o.clock.now(), o.hub.rev, date, rule);
+      const m = offTurn();
+      return m.size === 0
+        ? r
+        : { ...r, day: { ...r.day, aiLane: r.day.aiLane.map((x) => withOffTurn(x, m)) } };
     },
-    search: (q, limit) => searchAll(o.sqlite, settings(), o.clock.now(), o.hub.rev, q, limit),
+    search: (q, limit) => {
+      const r = searchAll(o.sqlite, settings(), o.clock.now(), o.hub.rev, q, limit);
+      const m = offTurn();
+      return m.size === 0 ? r : { ...r, aiItems: r.aiItems.map((x) => withOffTurn(x, m)) };
+    },
     ui: {
       get: () => readUiPrefs(o.mutate.db),
       put: (p) => {

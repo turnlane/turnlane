@@ -30,5 +30,6 @@ English summaries: [README.en.md](README.en.md).
 | [0024](./0024-extension-reads-session-record-and-sends-through-answer.md) | 拡張はセッションの記録を範囲で読める（呼ばれるたびに読み、保存しない）。次の指示と答えは本体と同じ確かめを通し、本体は自分から送らない | Accepted（Amends 0015。版は上げない: 0017。Amended by 0026: 広げた画面も同じ関数で読む） |
 | [0025](./0025-extension-reads-and-answers-ask-user.md) | 拡張は開いている図つきの問いを読み、画面と同じ関数で答え・閉じられる（中身は今までどおりデーモンのメモリにだけ。本体も拡張も保存しない。待ちは `askUser` で問いを示す） | Accepted（Amends 0022・0015。版は上げない: 0017） |
 | [0026](./0026-expanded-detail-reads-the-conversation-back.md) | 広げた画面は会話をさかのぼって読める（画面が求めたときに、拡張の部品と同じ関数で記録を範囲で読む。保存しない・ログに出さない） | Accepted（Amends 0024 の決定 5・0019 の Decision 10） |
+| [0028](./0028-shown-state-off-turn.md) | 自分の番に無い「自分の番」「入力待ち」は、画面に出す状態をデーモンの 1 か所（`offTurn`）で決め、人が対応を済ませたものは「対応済み」と完了の色で出す（状態の列・集計・CLI・MCP は変えない。拡張も同じ値を読む） | Accepted（版は上げない: 0017） |
 
 形式: Context / Decision / Consequences。決定を変えるときは既存の ADR を書き換えず、新しい ADR を追加して旧 ADR のステータスを `Superseded by NNNN` にする。決定の一部だけを補正する場合は、新しい ADR に `Amends NNNN`、旧 ADR に `Amended by NNNN` と書いて相互にリンクし、旧 ADR の残りの決定は有効のままとする。

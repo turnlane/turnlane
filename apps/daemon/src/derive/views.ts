@@ -519,6 +519,24 @@ export function queue(db: Database, settings: TurnlaneSettings, now: number): Qu
 }
 
 /**
+ * 自分の番（queue()）に出る作業項目の ID（queue() と同じ条件: YOUR TURN のタスクが open / snoozed で、隠していない項目）。
+ * 行を組み立てずに、画面に出す状態（off-turn.ts）を決めるために使う
+ */
+export function queuedWorkItemIds(db: Database): Set<string> {
+  return new Set(
+    db
+      .query<{ id: string }, []>(
+        `SELECT DISTINCT f.work_item_id AS id FROM follow_up f JOIN work_item w ON w.id = f.work_item_id
+         WHERE f.deleted_at IS NULL AND f.status IN ('open', 'snoozed')
+           AND f.kind IN (${SHOWN.map((k) => `'${k}'`).join(",")})
+           AND w.deleted_at IS NULL AND w.hidden_at IS NULL`,
+      )
+      .all()
+      .map((r) => r.id),
+  );
+}
+
+/**
  * 問い返し中（Issue #3。ADR 0020）: 返答タスクの問いに利用者が問いで返し、AI がそれに答えている間は status を asked_back に
  * する（DB は open のまま、読み取りの時刻で決める）。帯・件数・通知・後でには出さない。手で戻した行は対象外
  */

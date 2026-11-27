@@ -29,6 +29,7 @@ import { expiredSuite } from "./expired.e2e.ts";
 import { buildExtWeb, extNoneSuite, extSuite } from "./ext.e2e.ts";
 import { focusSuite } from "./focus.e2e.ts";
 import { googleInviteSuite } from "./google-invite.e2e.ts";
+import { handledStateSuite } from "./handled-state.e2e.ts";
 import { type Engine, type Result, runSuite, type Suite } from "./harness.ts";
 import { hookAnswerSuite } from "./hook-answer.e2e.ts";
 import { imeSuite } from "./ime.e2e.ts";
@@ -88,6 +89,7 @@ const SUITES: Suite[] = [
   paletteSuite,
   laterSuite,
   errorDoneSuite,
+  handledStateSuite,
   reportSuite,
   snoozePickSuite,
   calendarHideSuite,

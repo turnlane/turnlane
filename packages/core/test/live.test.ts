@@ -309,6 +309,13 @@ describe("行の札", () => {
     expect(stoppedKind(live("a", { process: "alive", status: "error" }))).toBe("error");
     expect(stoppedKind(live("a", { process: "alive", status: "done" }))).toBe("done");
     expect(stoppedKind(live("a", { process: "alive", status: "your_turn" }))).toBe("input");
+    // 対応を済ませた（自分の番に無い。ADR 0028）
+    expect(
+      stoppedKind(live("a", { process: "alive", status: "needs_input", offTurn: "handled" })),
+    ).toBe("handled");
+    expect(
+      stoppedKind(live("a", { process: "alive", status: "your_turn", offTurn: "grace" })),
+    ).toBe("input");
   });
 
   test("片付け: 未マージ・未コミット・worktree・タブ", () => {

@@ -3,7 +3,13 @@
  * 題名 / 状態 · 長さ / うち放置 · AI（待ちがあるときだけ）/ リポジトリ · ブランチ / クリックで詳細。ターン・ツール呼び出しの数は出さない。
  * 幅 250px、線の右に出し、画面の端に当たるときは左へ（Tooltip の placeTip）。画面に1つだけ（AiHoverLayer を外枠に1つ置く）
  */
-import { type AiRun, fmtDuration, type WorkItemStatus } from "@turnlane/core/web";
+import {
+  type AiRun,
+  fmtDuration,
+  type OffTurn,
+  shownItem,
+  type WorkItemStatus,
+} from "@turnlane/core/web";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { type MessageKey, useI18n } from "../i18n/index.tsx";
@@ -32,6 +38,8 @@ type LaneItem = {
   title: string | null;
   status: WorkItemStatus;
   reason: string | null;
+  /** 自分の番に無い訳（ADR 0028）。handled は完了の色で「対応済み」 */
+  offTurn?: OffTurn | undefined;
   estimated: boolean;
   repoRoot: string | null;
   scratch?: boolean | undefined;
@@ -45,7 +53,8 @@ type LaneItem = {
  * AI レーンの項目 → ホバーの中身（詳細パネルの見出し aiHeadOf と同じ言葉。純粋関数）。scratchLabel は壁打ちの
  * リポジトリの欄の名前（D-135）
  */
-export function aiHoverOf(it: LaneItem, now: number, scratchLabel = "Scratch"): AiHover {
+export function aiHoverOf(raw: LaneItem, now: number, scratchLabel = "Scratch"): AiHover {
+  const it = shownItem(raw);
   const open = it.waits.find((w) => w.open);
   const segs = open ? it.waits.filter((w) => w.waitKey === open.waitKey) : [];
   const last = segs.at(-1);
@@ -99,6 +108,9 @@ export function aiHoverOf(it: LaneItem, now: number, scratchLabel = "Scratch"): 
       };
     return { ...base, head: "status.your_turn", sub: "queue.kind.reply", ...waiting };
   }
+  // 人が対応を済ませた（自分の番に無い your_turn・needs_input。ADR 0028）
+  if (it.reason === "handled")
+    return { ...base, head: "status.handled", sub: null, durMs: null, idleMs: null };
   return { ...base, head: "status.done", sub: null, durMs: null, idleMs: null };
 }
 

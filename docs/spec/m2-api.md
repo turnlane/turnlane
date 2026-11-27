@@ -197,8 +197,16 @@ export interface AiItemSummary {
   id: string;
   title: string | null;
   titleSource: string | null;
+  /** 作業項目の状態のまま（集計・CLI・MCP と同じ） */
   status: WorkItemStatus;
   reason: string | null;
+  /**
+   * your_turn・needs_input で自分の番（GET /api/queue の items）に無いときの訳（ADR 0028。2026-11-27）:
+   * grace = 猶予中の問い / ai_done = AI 完了（pr_open・edits・hook:stop）/ handled = 人が対応を済ませた。
+   * /api/board・/api/day/:date・/api/work-items/:id・/api/ai/live・/api/search に付く（/api/work-items には付けない）。
+   * 画面は handled を完了の色で「対応済み」と出す（core の shownItem）
+   */
+  offTurn?: "grace" | "ai_done" | "handled";
   estimated: boolean;
   /** ソースバッジ。profile は複数アカウントのときだけ UI が付ける */
   sources: { tool: SourceTool; profile: string | null }[];
@@ -1205,6 +1213,7 @@ interface SearchEvent {
 | 答える `ai.wait(workItemId)`・`ai.answer(workItemId, input)`（2026-11-25。ADR 0024） | 31・42 章と同じ（`Answerer.wait`・`answer`）。`wait` は `ExtResult<WaitResponse>`、`answer` は `{ text }`・`{ allow: true }`・`{ choices }` を受けて `ExtResult<AnswerResult>`（待ちが閉じていれば 409 `wait_closed` で送らない。ほかの言葉も HTTP と同じ） |
 | 図つきの問い `ai.asks`（2026-11-26。ADR 0025） | 41 章の画面の口と同じ `AskService` の関数・検証・閉じ方。中身はデーモンのメモリにだけあり、呼んだ瞬間に写して返す（本体も拡張も保存しない。本体の SSE には何も足さない）。取り込みが動いていなければ `list` は `[]`、ほかは 409 `ingestion is not running`。`list({ workItemId? })` → `ExtAskBrief[]`（開いている問いと、返したが AI がまだ受け取っていない問いを新しい順に `{ id, workItemId, state: "open" \| "answered", createdAt, answeredAt }`）。`get(askId)` → `ExtResult<ExtAskView>`（`AskView` と同じで、図は中身の代わりに `{ bytes }` か `{ error: "too_large" \| "unreadable" }`。question・context・options・explain は open の間だけ。知らなければ 404 `ask_not_found`）。`figure(askId, n \| "explain")` → `ExtResult<{ html } \| { error }>`（`sanitizeFigure` を通した中身。404 `ask_not_found`・`no_figure`、409 `ask_closed`。描くときは sandbox と `FIGURE_CSP` の枠、`ASK_FIGURE_VARS`）。`answer(askId, { choice?, note? })` → `ExtResult<{ state: "answered", answeredAt }>`（400 `invalid_input`・404 `ask_not_found`・409 `ask_closed`）。`dismiss(askId)` → `ExtResult<{ state: "dismissed" }>`（返答タスクも対応不要。404・409 は同じ）。`subscribe(l)` → 外す関数。`l({ id, workItemId, state, live })` を開いた・カードが決まった・返した・AI が受け取った・閉じたときに呼ぶ（`live` は `list` にまだ出るか）。待ち（`ai.wait`）は `askUser` で問いを示す（31.1） |
 | 1 日のビュー `day.today()`・`day.get(date)`（2026-11-25。ADR 0024） | `today()` は今日の論理日（`/api/inbox` の `today`）。`get(date)` は `GET /api/day/:date` の `day`（`DayDetail`。予定（題名を含む）・タスク・時間ブロック・実績・AI の作業の帯・集計・空き枠）。日付の形でなければ null |
+| 自分の番に無い訳 `offTurn`・猶予中の問い `graceQueue()`（2026-11-27。ADR 0028） | `day.get` の AI の作業の帯の項目（`AiItemSummary`）の `status` は作業項目の状態のまま。`your_turn`・`needs_input` で `queue()` に無い項目には `offTurn` が付く: `grace`（猶予中の問い）/ `ai_done`（理由 `pr_open`・`edits`・`hook:stop`。本体の画面は「AI 完了」）/ `handled`（人が対応を済ませた。本体の画面は「対応済み」と完了の色）。`queue()` に有る・図つきの問いが開いている・ほかの状態には付かない。拡張は自分で `queue()` と突き合わせずにこれを読む（画面に出す状態は core の `shownItem` と同じ）。`graceQueue()` は `GET /api/queue` の `grace` と同じ行（`grace: { until }` 付き、`followUps` は空、待ちの始まりの古い順。取り込みが動いていなければ空）。本体の自分の番の画面はこの行を一覧の末尾に薄く出し、件数・通知には入れない |
 | ~~朝の計画の「夜のあいだ」から外す `morning.claim(fn)`~~ | 廃止（D-192。朝の計画ごと無くなった） |
 | 確認のダイアログ `ConfirmDialog`（`@turnlane/ext-host`。`destructive`・`note` は 2026-10-14） | `{ title, body, note?, confirm, cancel, destructive?, onConfirm, onCancel }`。⏎ で確定、Esc でやめる。`destructive`（取り消せない操作）は幅 480px、確定のボタンを赤い字（面は塗らない）にし、やめるのボタンに Esc を付ける。`note` は本文の下のもう1段落 |
 | SSE | `ext`（`{ exts: [id] }`）。web は `["ext", id, ...]` のキャッシュを取り直す |

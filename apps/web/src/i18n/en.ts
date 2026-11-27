@@ -100,6 +100,7 @@ export const en = {
   "status.needs_input": "Blocked on you",
   "status.your_turn": "Your turn",
   "status.done": "Done",
+  "status.handled": "Handled",
   "status.error": "Error",
   "status.estimated": "Estimated",
 
@@ -1695,6 +1696,7 @@ export const en = {
   "ai.live.label.input": "Waiting for input",
   "ai.live.label.error": "Error · dismissed",
   "ai.live.label.done": "Done · process still running",
+  "ai.live.label.handled": "Handled · process still running",
   "ai.live.label.estimated": "~ Stopped",
   "ai.live.label.limit": "Usage limit",
   "ai.live.label.unmerged": "worktree · unmerged",

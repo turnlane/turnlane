@@ -19,6 +19,7 @@ import {
   prLabel,
   type QueueItem,
   runningKind,
+  shownItem,
   stoppedKind,
   type WorkItemStatus,
 } from "@turnlane/core/web";
@@ -185,7 +186,8 @@ export function AiRow({
         ? t("launch.state.cleaning")
         : liveLabel(row.section, l, t, tz);
     time = liveTime(row.section, l, now);
-    status = l.status;
+    // 対応を済ませた項目（自分の番に無い your_turn・needs_input）は完了の印（ADR 0028）
+    status = shownItem(l).status;
     estimated = l.estimated || l.process === "unknown";
     quiet = row.section !== "running";
     subs = l.subagentsRunning;

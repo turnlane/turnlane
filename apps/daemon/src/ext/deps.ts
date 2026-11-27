@@ -161,6 +161,7 @@ export function createExtDeps(p: ExtParts, id: string): ExtDeps {
       },
     },
     queue: (): QueueItem[] => p.ai?.deps.queue() ?? [],
+    graceQueue: (): QueueItem[] => p.ai?.deps.graceQueue?.() ?? [],
     launcher: {
       available: () => p.launch !== null,
       options: (taskId) => launch().options(taskId),

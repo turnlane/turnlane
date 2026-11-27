@@ -27,6 +27,7 @@ import type { HookWaits } from "../answer/hook-waits.ts";
 import type { Answerer } from "../answer/index.ts";
 import { answerInput, instructInput } from "../answer/input.ts";
 import type { AskService } from "../ask/index.ts";
+import type { OffTurnMap } from "../derive/off-turn.ts";
 import { OpError, type UserOps } from "../derive/ops.ts";
 import type { AiDaysView, QueueItem, queueExtras } from "../derive/views.ts";
 import type { FocusService } from "../focus/service.ts";
@@ -83,6 +84,11 @@ export interface AiDeps {
   graceQueue?(): QueueItem[];
   /** リセット前の上限待ち（GET /api/queue の limitWaits。自分の番の画面の「後で」だけに出す） */
   limitQueue?(): QueueItem[];
+  /**
+   * 自分の番に無い your_turn・needs_input の訳（ADR 0028。derive/off-turn.ts）。画面に出す状態のために、ボード・デイビュー・
+   * 詳細・AI の画面・検索の項目に `offTurn` として付ける
+   */
+  offTurn?(): OffTurnMap;
   /** AI の画面の生きている AI 項目の候補（GET /api/ai/live。m2-api 33章） */
   live?(): Promise<LiveItem[]>;
   /** 離れていた間のまとめ（ux-mvp 4.13、D-214 (2)）。出さないときは digest: null */

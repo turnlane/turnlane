@@ -1,9 +1,10 @@
 /**
  * AI の詳細パネルの見出し（D-115・D-116。案 design/mock-ai-detail-v1 の A〜F）: 状態とすること → 長さ → 補足、主ボタンの言葉。
  * 見出しは状態と待ちの種類（「自分の番 · 返答待ち · 1h24m」「ブロック中 · 許可待ち · 12m」「AI 完了 · PR の確認待ち · 4h07m」）。
- * PR を確認する前（status.ts の pr_open）は内部では自分の番だが「AI 完了 · PR の確認待ち」と出す（D-116）。純粋関数にしてテストする
+ * PR を確認する前（status.ts の pr_open）は内部では自分の番だが「AI 完了 · PR の確認待ち」と出す（D-116）。自分の番に無い
+ * your_turn・needs_input で人が対応を済ませたもの（offTurn が handled。ADR 0028）は「対応済み」。純粋関数にしてテストする
  */
-import type { WorkItemDetail, WorkItemStatus } from "@turnlane/core/web";
+import { shownItem, type WorkItemDetail, type WorkItemStatus } from "@turnlane/core/web";
 import type { MessageKey } from "../i18n/index.tsx";
 import { itemFlow } from "./flow.ts";
 
@@ -84,7 +85,8 @@ export function aiHeadOf(
 }
 
 function baseHead(d: Detail, now: number, fmt: Fmt, waitingSince?: number): AiHead {
-  const w = d.workItem;
+  // 対応を済ませた項目（自分の番に無い your_turn・needs_input。判定はデーモンの offTurn）は完了と同じ色で「対応済み」（ADR 0028）
+  const w = shownItem(d.workItem);
   const pr = d.artifacts.filter((a) => a.kind === "pr").at(-1) ?? null;
   const waitFrom = waitingSince ?? openWaitStart(d);
   const lastEnd = d.turns.reduce((m, t) => Math.max(m, t.open ? now : t.end), 0);
@@ -224,6 +226,21 @@ function baseHead(d: Detail, now: number, fmt: Fmt, waitingSince?: number): AiHe
           primary: "ai.primary.session",
           primaryPr: false,
         };
+      if (w.reason === "handled") {
+        // 補足は AI のターンが終わっていればその時刻（許可待ちのまま対応不要にしたなど、ターンが開いていれば出さない）
+        const ended = !d.turns.some((t) => t.open) && lastEnd > 0;
+        return {
+          status: "done",
+          head: "status.handled",
+          sub: null,
+          durMs: null,
+          todo: { key: "ai.todo.none" },
+          hint: ended ? { key: "ai.hint.ended", params: { time: fmt.clock(lastEnd) } } : null,
+          blocked: false,
+          primary: pr ? "ai.primary.pr" : "ai.primary.open",
+          primaryPr: pr !== null,
+        };
+      }
       const merged = pr?.state === "merged";
       const closed = pr?.state === "closed";
       const at = merged || closed ? (pr?.stateChangedAt ?? null) : w.lastActivityAt;

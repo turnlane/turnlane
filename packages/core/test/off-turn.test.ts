@@ -1,0 +1,72 @@
+/**
+ * 自分の番に無い your_turn・needs_input の訳（ADR 0028）: 自分の番・図つきの問いに有れば付けない、猶予中は grace、
+ * PR・変更の確認と Stop で終わったものは ai_done、ほかは handled。画面に出す状態は handled だけ完了に寄せる
+ */
+import { describe, expect, test } from "bun:test";
+import type { WorkItemStatus } from "../src/api/common.ts";
+import { AI_DONE_REASONS, isHandled, offTurnOf, shownItem } from "../src/off-turn.ts";
+
+const none = { queued: false, grace: false, asking: false };
+
+describe("offTurnOf", () => {
+  const cases: [
+    string,
+    string,
+    string | null,
+    Partial<typeof none>,
+    ReturnType<typeof offTurnOf>,
+  ][] = [
+    ["自分の番に有る your_turn", "your_turn", "question", { queued: true }, null],
+    [
+      "自分の番に有る needs_input",
+      "needs_input",
+      "hook:permission_request",
+      { queued: true },
+      null,
+    ],
+    ["返答を対応不要にした問い", "your_turn", "question", {}, "handled"],
+    ["許可待ちを対応不要にした", "needs_input", "hook:permission_request", {}, "handled"],
+    ["AskUserQuestion を済ませた", "needs_input", "ask_user_question", {}, "handled"],
+    ["再開を対応不要にした", "your_turn", "resume_error", {}, "handled"],
+    ["猶予中の問い", "your_turn", "question", { grace: true }, "grace"],
+    ["猶予中は AI 完了の理由より先", "your_turn", "hook:stop", { grace: true }, "grace"],
+    ["PR の確認（自分の番に無い）", "your_turn", "pr_open", {}, "ai_done"],
+    ["変更の確認（自分の番に無い）", "your_turn", "edits", {}, "ai_done"],
+    ["Stop で終わった（自分の番に無い）", "your_turn", "hook:stop", {}, "ai_done"],
+    ["needs_input に AI 完了は無い", "needs_input", "edits", {}, "handled"],
+    ["図つきの問いが開いている", "needs_input", "ask_user", { asking: true }, null],
+    ["図つきの問いは猶予より先", "your_turn", "question", { asking: true, grace: true }, null],
+    ["実行中", "running", null, {}, null],
+    ["エラー", "error", "error", {}, null],
+    ["完了", "done", "ended", {}, null],
+  ];
+  for (const [name, status, reason, f, want] of cases)
+    test(name, () => {
+      expect(offTurnOf({ status, reason }, { ...none, ...f })).toBe(want);
+    });
+
+  test("AI 完了の理由は 3 つ", () => {
+    expect([...AI_DONE_REASONS].sort()).toEqual(["edits", "hook:stop", "pr_open"]);
+  });
+});
+
+describe("shownItem", () => {
+  test("handled は完了・理由 handled として出す（元の値は変えない）", () => {
+    const x: { id: string; status: WorkItemStatus; reason: string; offTurn: "handled" } = {
+      id: "w1",
+      status: "your_turn",
+      reason: "question",
+      offTurn: "handled",
+    };
+    expect(shownItem(x)).toEqual({ ...x, status: "done", reason: "handled" });
+    expect(x.status).toBe("your_turn");
+    expect(isHandled(x)).toBe(true);
+  });
+  test("grace・ai_done・付いていないものはそのまま", () => {
+    for (const offTurn of ["grace", "ai_done", undefined] as const) {
+      const x = { status: "your_turn" as const, reason: "question", offTurn };
+      expect(shownItem(x)).toBe(x);
+      expect(isHandled(x)).toBe(false);
+    }
+  });
+});

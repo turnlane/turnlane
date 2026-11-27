@@ -222,6 +222,8 @@ export default function create(host: DaemonExtHost): DaemonExtension {
         const d = deps.day.get(date);
         return d ? c.json(d) : c.json({ error: "invalid_date" }, 400);
       });
+      // 猶予中の問い（ADR 0028）
+      app.get("/grace", (c) => c.json(deps.graceQueue()));
       app.get("/asks", (c) => {
         const wi = c.req.query("workItemId");
         return c.json(deps.ai.asks.list(wi !== undefined ? { workItemId: wi } : {}));

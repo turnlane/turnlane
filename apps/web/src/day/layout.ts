@@ -21,6 +21,7 @@ import {
   type Overflow,
   type Placed,
   placeLanes,
+  shownItem,
   spansOf,
   type WorkItemStatus,
 } from "@turnlane/core/web";
@@ -62,7 +63,8 @@ export function dayAiBlocks(
   now: number,
 ): DayAiBlock[] {
   const out: DayAiBlock[] = [];
-  for (const item of day.aiLane) {
+  // 対応を済ませた項目（自分の番に無い your_turn・needs_input）は完了として描く（ADR 0028。判定はデーモン）
+  for (const item of day.aiLane.map(shownItem)) {
     const blockedAt =
       item.status === "needs_input" ? item.waits.find((w) => w.open)?.start : undefined;
     const byTurn = new Map(item.runs.map((r) => [r.turnId, r]));

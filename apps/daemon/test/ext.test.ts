@@ -353,6 +353,10 @@ describe("テスト用の拡張", () => {
     expect((ext as { date: string; tasks: { title: string }[] }).date).toBe(today);
     expect(JSON.stringify((ext as { tasks: unknown[] }).tasks)).toContain("Ext day");
     expect((await call(daemon, "GET", "/ext/test/day/2026-13-40")).status).toBe(400);
+    // 猶予中の問い（ADR 0028）は GET /api/queue の grace と同じ（取り込みが動いていなければ空）
+    const grace = await (await call(daemon, "GET", "/ext/test/grace")).json();
+    const q = (await (await call(daemon, "GET", "/queue")).json()) as { grace?: unknown[] };
+    expect(grace).toEqual(q.grace ?? []);
     // 取り込みが動いていなければ、記録は項目が無く 404、指示・答えは HTTP と同じ 409
     const t = await call(daemon, "GET", "/ext/test/transcript/none");
     expect(t.status).toBe(404);

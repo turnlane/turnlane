@@ -13,6 +13,7 @@ import {
   type QueueItem,
   type SearchResponse,
   searchTokens,
+  shownItem,
   type TitleSpec,
   type WorkItemStatus,
 } from "@turnlane/core/web";
@@ -526,7 +527,8 @@ function searchRows(i: BuildInput): { ai: Row[]; tasks: Row[]; events: Row[] } {
         .filter(Boolean)
         .join(" "),
       right: i.shortDate(x.date),
-      icon: { t: "status", status: x.status, estimated: x.estimated },
+      // 対応を済ませた項目（自分の番に無い your_turn・needs_input）は完了の印（ADR 0028）
+      icon: { t: "status", status: shownItem(x).status, estimated: x.estimated },
       run: { t: "openAi", workItemId: x.id },
       alt: { t: "panel", workItemId: x.id },
     }),

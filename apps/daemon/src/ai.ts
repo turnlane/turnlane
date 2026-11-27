@@ -40,6 +40,7 @@ import {
   withChange,
 } from "./derive/away.ts";
 import { liveItems } from "./derive/live.ts";
+import { offTurnMap, withOffTurn } from "./derive/off-turn.ts";
 import { UserOps } from "./derive/ops.ts";
 import { DeriveRunner } from "./derive/runner.ts";
 import {
@@ -403,6 +404,15 @@ export function createAiSystem(o: AiOptions): AiSystem {
     const id = derive.askUserIdOf(row.artifact_ref);
     if (row.kind === "reply" && id) askService.closedByUser(id);
   };
+  // 画面に出す状態（ADR 0028）: 自分の番に無い your_turn・needs_input の訳。図つきの問いが開いているカードは除く
+  const offTurn = () =>
+    offTurnMap(
+      o.sqlite,
+      settings(),
+      o.clock.now(),
+      runner.sessionWaits(),
+      new Set(askService.facts().open.keys()),
+    );
   const deps: AiDeps = {
     asks: askService,
     hookWaits,
@@ -415,7 +425,8 @@ export function createAiSystem(o: AiOptions): AiSystem {
       return aiDays(o.sqlite, s, now, addDays(to, -(days - 1)), days);
     },
     detail: (id) => {
-      const d = workItemDetail(o.sqlite, id, settings(), o.clock.now(), o.hub.rev);
+      const d0 = workItemDetail(o.sqlite, id, settings(), o.clock.now(), o.hub.rev);
+      const d = d0 ? { ...d0, workItem: withOffTurn(d0.workItem, offTurn()) } : d0;
       const w = d ? openWait(id) : undefined;
       return d && w ? { ...d, openWait: w } : d;
     },
@@ -474,9 +485,12 @@ export function createAiSystem(o: AiOptions): AiSystem {
         return w ? { ...x, wait: w } : x;
       }),
     limitQueue: () => limitQueue(o.sqlite, settings(), o.clock.now()),
+    offTurn,
     live: async () => {
       const launches = (await liveLaunchesFn?.()) ?? new Map<string, LiveLaunch>();
-      return liveItems(o.sqlite, o.clock.now(), launches).map((x) => {
+      const off = offTurn();
+      return liveItems(o.sqlite, o.clock.now(), launches).map((x0) => {
+        const x = withOffTurn(x0, off);
         const w = openWait(x.id);
         return w ? { ...x, wait: w } : x;
       });

@@ -183,6 +183,7 @@ export {
   type WhyKind,
   whyOf,
 } from "./notify/plan.ts";
+export { isHandled, shownItem } from "./off-turn.ts";
 export { ONBOARDING_STEPS, type OnboardingStep, type OnboardingStepStatus } from "./onboarding.ts";
 export {
   defaultOpenAction,

@@ -1,0 +1,53 @@
+/**
+ * 自分の番に無い your_turn・needs_input（ux-mvp 4.4 の「対応済み」、ADR 0028）。純粋関数にしてテストする。
+ *
+ * 作業項目の状態（work_item.status）は、人が対応を済ませた（自分の番を完了・対応不要にした、期限が切れた、別の待ちに
+ * 置き換わった）後も、AI が次に動くまで your_turn・needs_input のまま残る。画面がそれをそのまま出すと、自分の番の一覧
+ * （GET /api/queue の items）に無いのに「自分の番」「入力待ち」に見える。状態の列と集計は変えず、画面に出す状態だけを
+ * デーモンの 1 か所（daemon の derive/off-turn.ts）でこの関数を使って決め、項目に `offTurn` として付ける:
+ * - grace: 自分の番には無いが、猶予中の問い（GET /api/queue の grace）に有る
+ * - ai_done: AI が終わり、PR・変更の確認（理由 pr_open・edits）か Stop の hook で終わった（hook:stop）もの。画面は今までどおり「AI 完了」
+ * - handled: ほか（人が対応を済ませた）。画面は「対応済み」、色は完了と同じ
+ * 自分の番に有るもの・図つきの問いが開いている（返した後、AI が受け取るまでを含む）もの・ほかの状態は付けない（null）
+ */
+import type { OffTurn } from "./api/board.ts";
+import type { WorkItemStatus } from "./api/common.ts";
+
+export type { OffTurn } from "./api/board.ts";
+
+/** 自分の番に無いとき「AI 完了」と出す理由（ai-state の AI 完了の見出しと同じ） */
+export const AI_DONE_REASONS: ReadonlySet<string> = new Set(["pr_open", "edits", "hook:stop"]);
+
+export interface OffTurnFacts {
+  /** 自分の番（queue() の items。スヌーズ中・時間に置いた・問い返し中の行を含む）に有る */
+  queued: boolean;
+  /** 猶予中の問い（graceQueue()）に有る */
+  grace: boolean;
+  /** 図つきの問いが開いている（返した後、AI が受け取るまでを含む） */
+  asking: boolean;
+}
+
+export function offTurnOf(
+  item: { status: string; reason: string | null },
+  f: OffTurnFacts,
+): OffTurn | null {
+  if (item.status !== "your_turn" && item.status !== "needs_input") return null;
+  if (f.queued || f.asking) return null;
+  if (f.grace) return "grace";
+  if (item.status === "your_turn" && item.reason !== null && AI_DONE_REASONS.has(item.reason))
+    return "ai_done";
+  return "handled";
+}
+
+/** 人が対応を済ませた（offTurn が handled） */
+export const isHandled = (x: { offTurn?: OffTurn | undefined }): boolean => x.offTurn === "handled";
+
+/**
+ * 画面に出す状態: 対応を済ませた項目は完了（status done・理由 handled）として出す。ほかはそのまま。表示の入口（レーンの
+ * ブロック・見出し・ホバー・AI の画面の行・検索）で使い、操作（答える・完了など）の判定には使わない
+ */
+export function shownItem<
+  T extends { status: WorkItemStatus; reason?: string | null; offTurn?: OffTurn | undefined },
+>(x: T): T {
+  return isHandled(x) ? { ...x, status: "done", reason: "handled" } : x;
+}

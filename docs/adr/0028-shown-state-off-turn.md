@@ -1,0 +1,30 @@
+# ADR 0028: 自分の番に無い「自分の番」「入力待ち」は、画面に出す状態をデーモンの 1 か所で決め、人が対応を済ませたものは「対応済み」と出す
+
+- ステータス: Accepted（PO の依頼。2026-11-27）
+- 日付: 2026-11-27
+- 関係: [ADR 0015](./0015-extension-points-and-separately-licensed-additions.md) の部品の一覧に足す。[ADR 0017](./0017-extension-api-version-rule.md) の決定 1 に当たるので `EXT_API_VERSION` は上げない。作業項目の状態の判定（phase0-plan 3.3、`packages/core/src/derive/status.ts`）は変えない
+
+## Context
+
+- 作業項目の状態（`work_item.status`）は、人が対応を済ませた（自分の番を完了・対応不要にした、期限が切れた、別の待ちに置き換わった）後も、AI が次に動くまで `your_turn`・`needs_input` のまま残る。自分の番の一覧（`queue()`。`GET /api/queue` の `items`）は、開いている YOUR TURN のタスクがある項目だけ。
+- 画面のうち、AI の項目の状態を出す所（今日の AI のレーンの線と印、デイビューのレーン、詳細パネルと広げた画面の見出し、ホバーの吹き出し、AI の画面の行、⌘K の検索）は作業項目の状態をそのまま出していた。そのため、自分の番の一覧・件数・メニューバーには無いのに、レーンや見出しでは「自分の番」「入力待ち」の色と言葉になり、食い違っていた。
+- 画面ごとに `queue()` と突き合わせると、規則が画面の数だけでき、ずれる。拡張も同じ食い違いを自分で直していた（規則の書き写し）。
+
+## Decision
+
+1. **判定はデーモンの 1 か所**: `apps/daemon/src/derive/off-turn.ts` の `offTurnMap` が、`your_turn`・`needs_input` で自分の番に無い作業項目（隠した項目は除く）ごとに、その訳 `offTurn` を決める。規則そのものは core の純粋関数 `offTurnOf`（`packages/core/src/off-turn.ts`）:
+   - 自分の番（`queue()`。スヌーズ中・時間に置いた・問い返し中の行を含む）に有る、または図つきの問いが開いている（返した後、AI が受け取るまでを含む）: 付けない（今までどおり）
+   - 猶予中の問い（`GET /api/queue` の `grace`。D-245）に有る: `grace`
+   - `your_turn` で理由が `pr_open`・`edits`・`hook:stop`（画面が「AI 完了」と出すもの）: `ai_done`
+   - ほか: `handled`（人が対応を済ませた）
+2. **項目に付けて渡す。状態の値は変えない**: `offTurn` は `AiItemSummary`（`LiveItem`・`SearchAiItem` も）の任意のフィールドで、ボード（`GET /api/board`）・デイビュー（`GET /api/day/:date`）・詳細（`GET /api/work-items/:id`）・AI の画面（`GET /api/ai/live`）・検索（`GET /api/search`）の応答に付く。`status`・`reason` は作業項目の値のまま。作業項目の状態の列、待ち時間・日報・書き出しの集計、MCP と CLI が読む `GET /api/work-items` と `GET /api/queue` は変えない。
+3. **画面は受け取った値を出すだけ**: 画面は表示の入口（レーンのブロック、詳細の見出し、ホバー、AI の画面の行、検索の印）で core の `shownItem` を通し、`offTurn` が `handled` の項目を完了（`status: done`・`reason: handled`）として描く。色は完了と同じ薄い色、言葉は「対応済み」（`Handled`）。`grace` と `ai_done` は今までどおり（猶予中は自分の番の印と `猶予 3m`、AI 完了は「AI 完了 · PR の確認待ち」など）。操作（答える・完了・対応不要など）の判定には `shownItem` を使わない。画面は自分で `queue()` と突き合わせない。
+4. **拡張も同じ値を読む**: 拡張の `day.get(date)` は `GET /api/day/:date` の `day` と同じなので、AI の作業の帯の項目に同じ `offTurn` が付く。拡張は自分で規則を持たず、これを読む。あわせて `ExtDeps.graceQueue()`（`GET /api/queue` の `grace` と同じ猶予中の問いの行）を足す。どちらも足しただけなので `EXT_API_VERSION` は 2 のまま。`offTurn` の値の集まり（`grace` / `ai_done` / `handled`）は、増やすときは版を上げる（ADR 0017 の決定 2 の「戻り値の型を広げる」に当たる）。
+
+## Consequences
+
+- 自分の番の一覧・件数・メニューバー（`queue()`）と、レーン・見出し・ホバーの「自分の番」「入力待ち」が同じになる。規則を変えるときは `offTurnOf` の 1 か所を変える。
+- 応答を組み立てるたびに、`your_turn`・`needs_input` の項目があれば自分の番の項目の ID と猶予中の問いを読む（`queue()` の行は組み立てない）。
+- 自分の番のタスクを作らない設定（`follow_up.kinds` のオフ）や、プログラム経由のセッション（許可待ちのタスクを作らない）の `your_turn`・`needs_input` は、自分の番に出ないので `handled`（対応済み）と出る。
+- `GET /api/work-items`（`turnlane ai`・MCP の `get_ai_work` が読む）と頼んだタスクの AI の状態（`TaskAiView.state`）は今までどおり作業項目の状態を使う。
+- 日報の「AI がやったこと」の状態の言葉（design README の R66）は、この ADR より前からの別の判定のまま。

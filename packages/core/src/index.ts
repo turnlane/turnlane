@@ -247,6 +247,7 @@ export {
   sessionAlive,
   UNKNOWN_PROCESS_MS,
 } from "./live.ts";
+export { AI_DONE_REASONS, isHandled, type OffTurnFacts, offTurnOf, shownItem } from "./off-turn.ts";
 export {
   applyOnboardingConsent,
   applyOnboardingStep,

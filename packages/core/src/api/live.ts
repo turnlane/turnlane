@@ -35,6 +35,7 @@ export interface LiveItem
     | "titleSource"
     | "status"
     | "reason"
+    | "offTurn"
     | "estimated"
     | "sources"
     | "repoRoot"
