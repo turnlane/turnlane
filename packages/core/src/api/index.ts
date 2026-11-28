@@ -7,6 +7,7 @@ export * from "./daily-note.ts";
 export * from "./day.ts";
 export * from "./events.ts";
 export * from "./focus.ts";
+export * from "./free.ts";
 export * from "./glance.ts";
 export * from "./hook-wait.ts";
 export * from "./instruct.ts";

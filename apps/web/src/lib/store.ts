@@ -75,6 +75,8 @@ export interface UiState {
   /** 記録のパネル（デイビューの右。D-192）。詳細パネルと同じ場所に排他で開く（どれかを開いたら閉じる） */
   recordOpen: boolean;
   helpOpen: boolean;
+  /** 空き時間を送る（ux-mvp 4.25）の小さな画面 */
+  freeOpen: boolean;
   /** ⌘K のパレット（M2-15）。閉じているときは null */
   palette: PaletteMode | null;
   /** 画面で選んでいる項目（⌘K の Selected と `p`） */
@@ -117,6 +119,7 @@ let state: UiState = {
   panelPlan: null,
   recordOpen: false,
   helpOpen: false,
+  freeOpen: false,
   palette: null,
   selection: [],
   focus: null,

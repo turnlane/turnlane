@@ -21,6 +21,7 @@ import { SummaryService } from "../summary/service.ts";
 import { buildBoard } from "./board.ts";
 import { DailyNoteService } from "./daily-note.ts";
 import { buildDay } from "./day.ts";
+import { buildFreeRange } from "./free.ts";
 import { ProjectService } from "./projects.ts";
 import { searchAll } from "./search.ts";
 import { TaskService } from "./tasks.ts";
@@ -136,6 +137,11 @@ export function createPlanner(o: {
       return m.size === 0
         ? r
         : { ...r, day: { ...r.day, aiLane: r.day.aiLane.map((x) => withOffTurn(x, m)) } };
+    },
+    freeSlots: (q) => {
+      const s = settings();
+      const rule = o.workdays?.().rule ?? { weekdays: s.workdays, holidays: new Set<string>() };
+      return buildFreeRange(o.sqlite, s, o.clock.now(), o.hub.rev, q, locale(), rule);
     },
     search: (q, limit) => {
       const r = searchAll(o.sqlite, settings(), o.clock.now(), o.hub.rev, q, limit);

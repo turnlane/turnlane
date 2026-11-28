@@ -693,6 +693,8 @@ export async function startDaemon(opts: StartOptions): Promise<RunningDaemon> {
           hub,
           tasks: planner.tasks,
           day: (date) => planner.day(date).day,
+          freeRange: (q) => planner.freeSlots(q),
+          calendar: () => calendar?.deps,
           workdays: () => {
             if (calendar) return calendar.deps.workdays().rule;
             return { weekdays: settingsNow().workdays, holidays: new Set<string>() };

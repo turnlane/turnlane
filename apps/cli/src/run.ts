@@ -64,6 +64,9 @@ Usage:
   turnlane queue [--json]                 List your turn
   turnlane report [YYYY-MM-DD] [--copy] [--lang en|ja]
                                     Daily note (Markdown; the saved one if the day is closed. --copy copies it)
+  turnlane free [--from YYYY-MM-DD] [--to YYYY-MM-DD | --days N] [--min <min>] [--lang en|ja] [--tz] [--copy] [--json]
+                                    Your free time as text to paste, one line per day (times only; no event titles).
+                                    Default: today and the next 6 days, at least 30 min. --tz adds the time zone
   turnlane sources [list|rescan|health] [--json]
                                     Sources and their status
   turnlane hooks install|uninstall|status [--claude-dir <dir>]... [--codex] [--dry-run] [--bin <path>]
@@ -152,6 +155,9 @@ const USAGE_JA = `turnlane ${VERSION}
   turnlane queue [--json]                 自分の番の一覧
   turnlane report [YYYY-MM-DD] [--copy] [--lang en|ja]
                                     日報（Markdown。確定済みならその内容。--copy でクリップボードへ）
+  turnlane free [--from YYYY-MM-DD] [--to YYYY-MM-DD | --days N] [--min <分>] [--lang en|ja] [--tz] [--copy] [--json]
+                                    空いている時間を貼れる文で出す（1 日 1 行。時刻だけで予定の題は入れない）。
+                                    既定は今日から 7 日・30 分以上。--tz で時間帯の行を足す
   turnlane sources [list|rescan|health] [--json]
                                     取り込み元とその状態
   turnlane hooks install|uninstall|status [--claude-dir <dir>]... [--codex] [--dry-run] [--bin <path>]
@@ -266,6 +272,10 @@ export const ARG_SPECS: Record<string, ArgSpec> = {
   queue: { flags: ["--json"] },
   report: { flags: ["--copy"], opts: ["--lang"], pos: 1 },
   stats: { flags: ["--json"], opts: ["--days"] },
+  free: {
+    flags: ["--tz", "--copy", "--json"],
+    opts: ["--from", "--to", "--days", "--min", "--lang"],
+  },
   sources: { flags: ["--json"], pos: 1 },
   hooks: { flags: ["--codex", "--dry-run"], opts: ["--claude-dir", "--bin"], pos: 1 },
   skill: { flags: ["--dry-run"], opts: ["--claude-dir", "--claude-md", "--agents-md"], pos: 1 },
@@ -515,6 +525,19 @@ export async function runCommand(cmd: string, args: string[], env: CliEnv = syst
         date: pos[0],
         copy: flags.has("--copy"),
         lang: opts.get("--lang"),
+      });
+    }
+    case "free": {
+      const { freeCommand } = await import("./commands/free.ts");
+      return freeCommand(env, {
+        from: opts.get("--from"),
+        to: opts.get("--to"),
+        days: opts.get("--days"),
+        min: opts.get("--min"),
+        lang: opts.get("--lang"),
+        tz: flags.has("--tz"),
+        copy: flags.has("--copy"),
+        json: flags.has("--json"),
       });
     }
     case "stats": {

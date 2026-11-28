@@ -6,6 +6,8 @@
  * - GET /api/ext/test/ping: 呼ぶたびに1行足し、件数・設定・本体の部品の値を返す
  * - POST /api/ext/test/awake: スリープさせないを取って外す
  * - GET /api/ext/test/events?from&to: 予定の事実（calendar.events）
+ * - GET /api/ext/test/event-targets・POST /api/ext/test/calendar-events {title, start, end, calendarId?}・
+ *   DELETE /api/ext/test/calendar-events/:id: 予定の書き先・作成・削除（calendar.eventTargets・createEvent・deleteEvent）
  * - POST /api/ext/test/later {taskId, repo}: 人のいないときの起動（launcher.launch の unattended）
  * - GET /api/ext/test/waits: 人のいないときの起動がロック中に待つか（launcher.waitsWhileLocked）
  * - GET /api/ext/test/marks?from&to: 時間軸の印の位置（範囲の終わりの4時間前を30分に丸めた時刻と、未完了のタスク1件）
@@ -14,6 +16,7 @@
  * - GET /api/ext/test/ai?taskId: タスクの頼んだ AI の状態とエラーの種類（tasks.get(id).ai の errorKind）
  * - POST /api/ext/test/tasks {title, date, estimateMin}: 拡張のタスク（external の source `ext.test`）を作り、その日の
  *   最初の空き枠（calendar.freeSlots）に見積の長さの時間ブロックを置く。稼働日か（calendar.isWorkday）も返す
+ * - GET /api/ext/test/free?from&days&min&lang: 期間の空きと貼る文（calendar.freeRange）
  * - PUT /api/ext/test/tasks/:id {title?, notes?, estimateMin?, date?}・DELETE /api/ext/test/tasks/:id: tasks.update・tasks.remove
  * - GET /api/ext/test/tasks/:id/blocks: tasks.blocks
  * - PUT /api/ext/test/blocks/:id {startAt?, endAt?}・DELETE /api/ext/test/blocks/:id: timeBlocks.update・timeBlocks.remove
@@ -89,6 +92,18 @@ export default function create(host: DaemonExtHost): DaemonExtension {
       app.get("/events", (c) =>
         c.json(deps.calendar.events(Number(c.req.query("from")), Number(c.req.query("to")))),
       );
+      app.get("/event-targets", (c) => c.json(deps.calendar.eventTargets()));
+      app.post("/calendar-events", async (c) =>
+        reply(
+          c,
+          await deps.calendar.createEvent(
+            (await c.req.json()) as { title: string; start: number; end: number },
+          ),
+        ),
+      );
+      app.delete("/calendar-events/:id", async (c) =>
+        reply(c, await deps.calendar.deleteEvent(c.req.param("id"))),
+      );
       app.post("/later", async (c) => {
         const b = (await c.req.json()) as { taskId: string; repo: string };
         const r = await deps.launcher.launch(
@@ -112,6 +127,17 @@ export default function create(host: DaemonExtHost): DaemonExtension {
           at: Math.round(Math.max(from, to - 4 * 3_600_000) / half) * half,
           taskId: task?.id ?? null,
         });
+      });
+      app.get("/free", (c) => {
+        const q = c.req.query();
+        return c.json(
+          deps.calendar.freeRange({
+            ...(q.from ? { from: q.from } : {}),
+            ...(q.days ? { days: Number(q.days) } : {}),
+            ...(q.min ? { minMinutes: Number(q.min) } : {}),
+            ...(q.lang === "en" || q.lang === "ja" ? { lang: q.lang } : {}),
+          }),
+        );
       });
       app.get("/power", async (c) => c.json(await deps.power.state()));
       app.get("/limits", (c) => c.json({ limits: deps.limits.claude(c.req.query("account")) }));

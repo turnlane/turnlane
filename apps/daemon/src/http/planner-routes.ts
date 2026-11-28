@@ -15,6 +15,7 @@ import {
   createTimeBlockInput,
   type DayResponse,
   deferFollowUpInput,
+  freeSlotsQuery,
   moveTaskInput,
   type ProjectReposResponse,
   type ProjectView,
@@ -35,6 +36,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { OpError } from "../derive/ops.ts";
 import type { DailyNoteService } from "../planner/daily-note.ts";
+import type { FreeRangeQuery, FreeRangeResult } from "../planner/free.ts";
 import type { TaskService } from "../planner/tasks.ts";
 import type { SummaryService } from "../summary/service.ts";
 
@@ -71,6 +73,8 @@ export interface PlannerDeps {
   boardAround(around: string): BoardResponse;
   /** デイビュー（M2-19） */
   day(date: string): DayResponse;
+  /** 期間の空きと貼る文（m2-api.md 46 章） */
+  freeSlots(q: FreeRangeQuery): FreeRangeResult;
   /** ⌘K の検索（M2-15。m2-api.md 17章） */
   search(q: string, limit: number): SearchResponse;
   projects: {
@@ -160,6 +164,18 @@ export function createPlannerRoutes(get: () => PlannerDeps | undefined) {
       .get("/day/:date", zValidator("param", z.object({ date: dateParam }), invalid), (c) =>
         c.json(deps().day(c.req.valid("param").date)),
       )
+      .get("/free-slots", zValidator("query", freeSlotsQuery, invalid), (c) => {
+        const q = c.req.valid("query");
+        const r = deps().freeSlots({
+          from: q.from,
+          to: q.to,
+          days: q.days,
+          minMinutes: q.min,
+          lang: q.lang,
+          withTz: q.tz === "1",
+        });
+        return r.ok ? c.json(r.value) : c.json({ error: r.error }, 400);
+      })
       .get("/inbox", (c) => c.json(deps().tasks.inbox()))
       .get("/search", zValidator("query", searchQuery, invalid), (c) => {
         const { q, limit } = c.req.valid("query");

@@ -54,6 +54,7 @@ export {
   isHolidayCandidate,
   resolveHolidayCalendars,
 } from "./calendar/holidays.ts";
+export { compareEventTargets, isEventTarget } from "./calendar/targets.ts";
 export { type Clock, FakeClock, systemClock } from "./clock.ts";
 export {
   CONFIG_KEYS,

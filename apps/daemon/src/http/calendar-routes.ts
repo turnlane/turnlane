@@ -21,7 +21,8 @@ const invalid = (r: { success: boolean }, c: { json: (b: unknown, s: 400) => Res
 };
 
 const epoch = z.number().int().min(0);
-const eventCreate = z
+/** 予定の作成の入力（画面の POST /api/calendar-events と拡張の calendar.createEvent が同じ検証を使う） */
+export const eventCreateInput = z
   .object({
     title: z.string().trim().min(1).max(500),
     start: epoch,
@@ -81,7 +82,7 @@ export function createCalendarRoutes(get: () => CalendarDeps | undefined) {
       if (p.colorKey !== undefined) v = deps().setColor(id, p.colorKey);
       return c.json({ calendar: v as NonNullable<typeof v> });
     })
-    .post("/calendar-events", zValidator("json", eventCreate, invalid), async (c) => {
+    .post("/calendar-events", zValidator("json", eventCreateInput, invalid), async (c) => {
       const p = c.req.valid("json");
       return c.json({
         event: await deps().createEvent({

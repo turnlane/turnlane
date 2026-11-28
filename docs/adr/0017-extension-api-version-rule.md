@@ -62,3 +62,13 @@
 ## 追記（2026-11-27）: 頼んだタスクの AI と AI の作業の一覧の offTurn は版を上げない
 
 `TaskAiView.offTurn?`（頼んだタスクの AI。拡張に渡す型の任意のフィールド）と、`GET /api/work-items` の項目の `offTurn?` を足した。決定 1 の「拡張に渡す型に任意のフィールドを足す」に当たるので `EXT_API_VERSION` は 2 のまま。`state`・`status` の値と意味は変えない。中身は [ADR 0028](./0028-shown-state-off-turn.md) の追記。
+
+## 追記（2026-11-29）: 期間の空きと貼る文は版を上げない
+
+次の追加は決定 1 の「新しいメソッドを足す」に当たるので `EXT_API_VERSION` は 2 のまま（テスト用の拡張の版も同じ）。中身は [ADR 0032](./0032-free-time-text-from-the-daemon.md) と [m2-api.md](../spec/m2-api.md) 46 章・28 章。
+
+- `ExtDeps.calendar.freeRange(q?)`（既存の `calendar` に足すメソッド）、型 `ExtFreeRangeQuery`
+
+## 追記（2026-11-29）: 予定の書き先・作成・削除の部品は版を上げない
+
+`ExtDeps.calendar.eventTargets`・`calendar.createEvent`・`calendar.deleteEvent`（既存の `calendar` に足すメソッド）と型 `ExtEventTargets`・`ExtCreatedEvent` を足した。決定 1 の「新しいメソッドを足す」に当たるので `EXT_API_VERSION` は 2 のまま（テスト用の拡張の版も同じ）。中身は [ADR 0033](./0033-paired-devices-add-tasks-and-events.md) と [m2-api.md](../spec/m2-api.md) 28 章。

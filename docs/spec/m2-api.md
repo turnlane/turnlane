@@ -1137,7 +1137,7 @@ interface SearchEvent {
 | `BoardResponse` / `DayResponse` | `usual`（いつもの勤務時間）を消した | 学習した勤務時間はもう持たない |
 | `DaySummaryScope` | `workHours` を消した（`{ date, phase }`） | デイビュー上部の「Work 10:00 – now (auto) · Edit」を消した |
 | `DailyReport` | `workHours` を消した。`afterClose` は閉じていた区間（閉店〜翌朝 Mac を使い始めるまで）の操作 | 日報・シャットダウンの「Worked … · Edit」を消した |
-| `DayTotals.freeMs` / `DayDetail.freeSlots` / MCP `get_free_slots` | 窓は計画の目安（今日は「計画の目安 ∩ [今, 終わり]」。過ぎていれば 0）。core の `planWindow`（`workWindow` から改名） | D-106 |
+| `DayTotals.freeMs` / `DayDetail.freeSlots` / MCP `get_free_slots` | 窓は計画の目安（今日は「計画の目安 ∩ [今, 終わり]」。過ぎていれば 0）。core の `planWindow`（`workWindow` から改名） | D-106。MCP は 46 章からデイビューと同じ `daySlots` |
 | `meetingsMs` | 論理日の中の busy な時刻付き予定の和集合（勤務時間で切らない） | |
 | `WaitSegmentDetail.excludedBy`・`breakdown.excludedMs` | `off_hours` を `closed`（一日を閉じていた）と `away`（不在）に分けた | 0009 で過去の `off_hours` は `away` に読み替えた |
 | `QueueItem` | `waitStartedOffHours` → `waitStartedAway`（待ちの始まりが在席区間の外） | 文言は「待ちは不在の間」 |
@@ -1203,7 +1203,7 @@ interface SearchEvent {
 | 信頼のために開く `launcher.openForTrust({ repo, claudeAccount? })` | いつもの端末でそのフォルダの `claude` を開く（前面に出す。アカウントは起動と同じく `CLAUDE_CONFIG_DIR` を付ける・消す）。信頼は人が端末で選ぶ。本体は設定のファイルに書かない。開けなければコマンドをコピーする。`{ outcome: "opened" \| "opened_copied" \| "copied", app, command }` |
 | 人のいないときの起動 `launcher.launch(input, trigger, { unattended: true })` | 画面がロック中（`ioreg -n Root -d1 -a` の `CGSSessionScreenIsLocked`）なら何も作らずに `{ outcome: "locked", reason: "screen_locked" }`（ロック中に開けると確かめた Orca は待たずに起動する。S8）。いまの端末でロック中に待つかは `launcher.waitsWhileLocked()`（起動の部品が無いときは true）。Orca は `--focus` を付けない。端末を開けなければコピーに落とさず、作った worktree・ブランチ・起動の行を片付けて `{ outcome: "locked", reason: "not_opened" }`。呼び出し側はロックが外れてから同じ呼び出しをやり直す。端末ごとのロック中の振る舞いは `docs/spikes/s8-launch-while-locked.md` |
 | タスクと時間ブロック `tasks.update`・`tasks.remove`・`tasks.blocks`・`timeBlocks.*`（2026-10-13） | `tasks.update(id, { title?, notes?, estimateMin?, date? })` は画面の編集・日付の移動と同じ（渡したものだけ変える。`date: null` は Inbox）。`tasks.remove(id)` は画面の削除と同じ（時間ブロックは残り、タスクと一緒に表示から消える）。`tasks.blocks(id)` はそのタスクの時間ブロック（開始の順）。`timeBlocks.create({ taskId, startAt, endAt })`・`update(id, { startAt?, endAt? })`・`remove(id)` は画面で時間に置く・動かす・外すのと同じ（カレンダーには書かない。D-093）。無い・消したタスクとブロックは null か何もしない（例外にしない。create の無いタスクだけ例外）。拡張が作るタスクの `external.source` は `ext.<id>` か `ext.<id>.<名前>` にする（下の Web の出どころ） |
-| 稼働日 `calendar.isWorkday(date)`（2026-10-13） | 設定の稼働曜日かつ祝日のカレンダーの祝日でない（3日ボードの列・持ち越しと同じ）。`calendar.freeSlots(date)` は計画の目安の窓から busy な予定と時間ブロックを引いた区間（デイビューの空き枠と同じ。15分単位、今日は今より後、稼働日でなければ空）で、空きに置くときはこれの先頭から長さの入るものを選ぶ |
+| 稼働日 `calendar.isWorkday(date)`（2026-10-13） | 設定の稼働曜日かつ祝日のカレンダーの祝日でない（3日ボードの列・持ち越しと同じ）。`calendar.freeSlots(date)` は計画の目安の窓から busy な予定と時間ブロックを引いた区間（デイビューの空き枠と同じ。15分単位、今日は今より後、稼働日でなければ空）で、空きに置くときはこれの先頭から長さの入るものを選ぶ。期間の空きと貼る文は `calendar.freeRange(q?)`（46 章。2026-11-29） |
 | 電源とふたの状態 `power.state()` | `Promise<{ ac: boolean \| null, lidClosed: boolean \| null }>`。`pmset -g batt` の `Now drawing from 'AC Power'`/`'Battery Power'` と `ioreg -r -k AppleClamshellState -d 1` の `AppleClamshellState` を読むだけ（root 不要。読めない値・ふたの無い Mac は null）。変化の購読は無い（必要なときに呼ぶ）。`power.keepAwake` を保持していても、ふたを閉じる（外部ディスプレイなし）とスリープは止められない |
 | Claude の利用枠 `limits.claude(account?)` | `{ fiveHour?, sevenDay?, at } \| null`（各枠は `{ usedPercentage, resetsAt }`、時刻は ms）。`account` は設定ディレクトリの絶対パス（省略は `~/.claude`）。値は本体が起動した Claude Code のセッションの statusLine から届いたものだけ（下の「利用枠の受け口」）。届いていない（Pro・Max の契約でない・セッションの最初の応答の前・本体が起動したセッションが無い）か、どの枠もリセットの時刻を過ぎていれば null。拡張は null のとき自分で予備の扱いをする |
 | 頼んだ AI の自分の番に無い訳 `TaskAiView.offTurn?`（2026-11-27。ADR 0028 の追記） | 紐づいた AI 項目が `your_turn`・`needs_input` で自分の番に無いとき、`AiItemSummary.offTurn` と同じ値（`grace` / `ai_done` / `handled`）。`state` は今までどおり作業項目の状態から決めた値（操作の判定はこれを見る）。本体の画面は `handled` を「対応済み」と完了の薄い色で出す。`tasks.get(id).ai` と board 等の応答の `ai` に付く |
@@ -1218,6 +1218,7 @@ interface SearchEvent {
 | 図つきの問い `ai.asks`（2026-11-26。ADR 0025） | 41 章の画面の口と同じ `AskService` の関数・検証・閉じ方。中身はデーモンのメモリにだけあり、呼んだ瞬間に写して返す（本体も拡張も保存しない。本体の SSE には何も足さない）。取り込みが動いていなければ `list` は `[]`、ほかは 409 `ingestion is not running`。`list({ workItemId? })` → `ExtAskBrief[]`（開いている問いと、返したが AI がまだ受け取っていない問いを新しい順に `{ id, workItemId, state: "open" \| "answered", createdAt, answeredAt }`）。`get(askId)` → `ExtResult<ExtAskView>`（`AskView` と同じで、図は中身の代わりに `{ bytes }` か `{ error: "too_large" \| "unreadable" }`。question・context・options・explain は open の間だけ。知らなければ 404 `ask_not_found`）。`figure(askId, n \| "explain")` → `ExtResult<{ html } \| { error }>`（`sanitizeFigure` を通した中身。404 `ask_not_found`・`no_figure`、409 `ask_closed`。描くときは sandbox と `FIGURE_CSP` の枠、`ASK_FIGURE_VARS`）。`answer(askId, { choice?, note? })` → `ExtResult<{ state: "answered", answeredAt }>`（400 `invalid_input`・404 `ask_not_found`・409 `ask_closed`）。`dismiss(askId)` → `ExtResult<{ state: "dismissed" }>`（返答タスクも対応不要。404・409 は同じ）。`subscribe(l)` → 外す関数。`l({ id, workItemId, state, live })` を開いた・カードが決まった・返した・AI が受け取った・閉じたときに呼ぶ（`live` は `list` にまだ出るか）。待ち（`ai.wait`）は `askUser` で問いを示す（31.1） |
 | 1 日のビュー `day.today()`・`day.get(date)`（2026-11-25。ADR 0024） | `today()` は今日の論理日（`/api/inbox` の `today`）。`get(date)` は `GET /api/day/:date` の `day`（`DayDetail`。予定（題名を含む）・タスク・時間ブロック・実績・AI の作業の帯・集計・空き枠）。日付の形でなければ null |
 | 自分の番に無い訳 `offTurn`・猶予中の問い `graceQueue()`（2026-11-27。ADR 0028） | `day.get` の AI の作業の帯の項目（`AiItemSummary`）の `status` は作業項目の状態のまま。`your_turn`・`needs_input` で `queue()` に無い項目には `offTurn` が付く: `grace`（猶予中の問い）/ `ai_done`（理由 `pr_open`・`edits`・`hook:stop`。本体の画面は「AI 完了」）/ `handled`（人が対応を済ませた。本体の画面は「対応済み」と完了の色）。`queue()` に有る・図つきの問いが開いている・ほかの状態には付かない。拡張は自分で `queue()` と突き合わせずにこれを読む（画面に出す状態は core の `shownItem` と同じ）。`graceQueue()` は `GET /api/queue` の `grace` と同じ行（`grace: { until }` 付き、`followUps` は空、待ちの始まりの古い順。取り込みが動いていなければ空）。本体の自分の番の画面はこの行を一覧の末尾に薄く出し、件数・通知には入れない |
+| 予定の書き先・作成・削除 `calendar.eventTargets()`・`calendar.createEvent(p)`・`calendar.deleteEvent(id)`（2026-11-29。ADR 0033） | `eventTargets()` → `{ state, defaultId, calendars }`。`calendars` は書き先にできるカレンダー（core の `isEventTarget`。画面の予定の作成の選択肢と同じ規則から、書き込めないものを除く。アカウント・名前の順）の `{ id, name, color }`（アカウント名は付けない）、`defaultId` は Calendar.app のデフォルトカレンダー（書き込めて選択肢にあるときだけ。無ければ null）。`state` は `ok` / `unavailable`（カレンダーを使わない起動）/ `not_connected` / `no_access`（許可が `fullAccess` でない）/ `helper_outdated` / `no_calendar`（`ok` 以外は `calendars` が空）。`createEvent({ title, start, end, calendarId? })` → `ExtResult<{ id, calendarId, start, end }>`（`POST /api/calendar-events` と同じ zod の形 `eventCreateInput` と `CalendarDeps.createEvent`。400 `invalid_input`、409 はヘルパの言葉、カレンダーの部品が無ければ 409 `calendar_unavailable`、同期前で行を作れなければ 409 `not_synced`）。`deleteEvent(id)` → `ExtResult<{ ok: true }>`（`DELETE /api/calendar-events/:id` と同じ。404 `not_found`、409 は編集できない理由かヘルパの言葉）。タスクの時間ブロックは今までどおりカレンダーに書かない（ADR 0012） |
 | ~~朝の計画の「夜のあいだ」から外す `morning.claim(fn)`~~ | 廃止（D-192。朝の計画ごと無くなった） |
 | 確認のダイアログ `ConfirmDialog`（`@turnlane/ext-host`。`destructive`・`note` は 2026-10-14） | `{ title, body, note?, confirm, cancel, destructive?, onConfirm, onCancel }`。⏎ で確定、Esc でやめる。`destructive`（取り消せない操作）は幅 480px、確定のボタンを赤い字（面は塗らない）にし、やめるのボタンに Esc を付ける。`note` は本文の下のもう1段落 |
 | SSE | `ext`（`{ exts: [id] }`）。web は `["ext", id, ...]` のキャッシュを取り直す |
@@ -1590,3 +1591,24 @@ Claude Code の PermissionRequest の 2 つ目のハンドラ（`turnlane hook -
 - 第三者の部品の表記は `bun scripts/third-party-notices.ts` が依存（workspace の `dependencies` を推移的に、Rust はデスクトップの殻の通常の依存）から起こす。手で書かない。JavaScript の部品の表が今の依存と同じことを `test/third-party-notices.test.ts` で見る。拡張の側は同じスクリプトの `collectJsFrom`・`renderJsTable`・`renderJsLicenseTexts` で自分の表記を作れる
 - 画面の件数（`第三者の部品の表記（N 件）`）は表の行の数（core の `thirdPartyCount`）
 - `turnlane licenses [--json]`: 見出し（名前と、本体か拡張か）・ライセンスの全文・第三者の部品の表記を順に出す。`--json` は応答のまま。デーモンが動いていなければ 1
+
+## 46. 期間の空きと貼る文（2026-11-29。ADR 0032、[ux-mvp.md](ux-mvp.md) 4.25、phase0-plan 3.5・CLI）
+
+「いつ空いていますか」に答える文。決まりはデイビューの空き枠（2.3 の `freeSlots`。計画の目安の窓 − busy な時刻付きの予定 − 時間ブロック、15 分単位で始まりは切り上げ・終わりは切り捨て、今日は今より後だけ。終日の予定は引かない）と同じ関数（core の `plan/free-range.ts` の `daySlots`。デイビューもこれを使う）で、期間に広げる所と文にする所だけを足した。実装は `apps/daemon/src/planner/free.ts`。
+
+- `GET /api/free-slots?from&to&days&min&lang&tz` → `FreeSlotsResponse`（`ReadMeta` に `{ from, to, minMinutes, lang, days: { date, slots: Interval[] }[], text }`）
+  - 期間: `from`（既定は今日の論理日）から `to`（両端を含む）か `days`（既定 7）まで。`to` と `days` の両方は 400 `bad_range`、`to` が `from` より前も `bad_range`、31 日を超えたら 400 `too_long`、日付の形が違えば `bad_date`（`YYYY-MM-DD` の形でないものは `invalid_input`）
+  - `min`: 最低の長さ（分。15〜1440、既定 30）。外れたら 400 `bad_min`。最低の長さに届く枠だけを残す
+  - 日は論理日。計画の目安の無い日（稼働日でない・目安の無い曜日）、空きの無い日、過去の日は `days` に入れない
+  - `lang`: 文の言語（`en` / `ja`）。省略すると設定の言語（`ui.language` が `ja` なら日本語、ほかは英語）
+  - `tz=1`: 文の最後に時間帯の 1 行を足す（既定は足さない）
+  - 予定の題・場所・カレンダー名・タスクの題は返さない（枠は時刻だけ）
+- **文**（core の `freeText`）: 1 日 1 行。日付は日本語 `11/30(月)`、英語 `Mon, Nov 30`（今日と年が違う日だけ `2027/1/4(月)`・`Mon, Jan 4, 2027`）。時刻は画面と同じ 24 時間・先頭の 0 なし（`9:00–12:00`。12 時間制の設定は無い）、範囲は en dash。枠の区切りは日本語 `、`、英語 `, `。
+  - 日本語 `11/30(月) 10:00–12:00、14:00–16:00`
+  - 英語 `Mon, Nov 30: 10:00–12:00, 14:00–16:00`
+  - 空きが無いとき: 日本語 `11/29(日)〜12/5(土) に 30 分以上の空きはありません。`、英語 `No free time of 30 min or more from Sun, Nov 29 to Sat, Dec 5.`（1 日だけなら `… on Sun, Nov 29.`）
+  - 時間帯の行: 日本語 `時間帯: Asia/Tokyo (GMT+9)`、英語 `Time zone: Asia/Tokyo (GMT+9)`。期間の中で UTC との差が変わる（夏時間）ときは名前だけ
+- MCP `get_free_slots`（phase0-plan 3.5）: `date` だけなら今までどおりその日（`slots`。最低 15 分）、`from`・`to`・`days` なら期間（最低 30 分）、引数なしは今日から 7 日。`min_minutes`・`lang`・`include_timezone` を足した。返りは `{ from, to, timezone, min_minutes, slots?（date のときだけ）, days: { date, slots: { start, end, minutes }[] }[], text }`（時刻は ISO 8601 の UTC）。`date` と期間の両方はエラー。以前の MCP の別の計算（15 分に丸めない）はやめた
+- CLI `turnlane free [--from] [--to | --days N] [--min <分>] [--lang en|ja] [--tz] [--copy] [--json]`: 文を出す（`--copy` は pbcopy に文だけ、`--json` は応答の `from`・`to`・`tz`・`minMinutes`・`lang`・`days`・`text`）。文の言語は CLI の言語。入力の誤りは 2
+- 拡張: `ExtDeps.calendar.freeRange({ from?, to?, days?, minMinutes?, lang?, withTz? })` → `ExtResult<FreeSlotsResponse>`（入力の誤りは `{ ok: false, status: 400, error }`）。版は上げない（ADR 0017 の追記 2026-11-29）
+

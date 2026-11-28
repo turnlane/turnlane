@@ -20,7 +20,7 @@ import type {
   DayResponse,
   Interval,
 } from "@turnlane/core/api";
-import { freeSlots, planWindow } from "@turnlane/core/plan";
+import { daySlots } from "@turnlane/core/web";
 import { closedRowsBetween, idleRepoKey, idleRepoOf } from "../derive/views.ts";
 import { buildBoard } from "./board.ts";
 
@@ -122,17 +122,8 @@ export function buildDay(
     const meetingsMs = len(within(busyIv, logical));
 
     // 空き枠: 計画の窓（Free と同じ。容量の定義 9.1。D-106）− busy な予定 − 時間ブロック。今日は今より後だけ
-    const window = planWindow({
-      phase: col.logicalPhase,
-      now,
-      planned: col.plannedHours,
-      workday: col.workday,
-    });
-    const slots = freeSlots(
-      window,
-      [...busyIv, ...col.timeBlocks.map((b) => ({ start: b.start, end: b.end }))],
-      col.logicalPhase === "today" ? now : null,
-    );
+    // （期間の空き `GET /api/free-slots` と同じ関数）
+    const slots = daySlots(col, busyIv, now);
 
     // リポジトリ別の放置（和集合。D-045 (2)）
     const segs = db

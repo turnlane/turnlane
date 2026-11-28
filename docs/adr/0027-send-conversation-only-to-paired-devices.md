@@ -1,6 +1,6 @@
 # ADR 0027: 会話の文を、利用者がペアリングした端末にだけ送る（ADR 0018 の決定 1 を改める）
 
-- ステータス: Accepted（オーナーが線を承認。2026-11-27。拡張を入れた配布物の版で入れる）
+- ステータス: Accepted（オーナーが線を承認。2026-11-27。拡張を入れた配布物の版で入れる）。Amended by [ADR 0033](./0033-paired-devices-add-tasks-and-events.md)（決定 2 の端末から送れるものに、タスク・時間ブロック・予定を足す）
 - 日付: 2026-11-27
 - 関係: Amends [ADR 0018](./0018-bounded-local-storage-of-wait-details.md) の決定 1（「どこにも送らない」に例外を 1 つ足す。決定 2 の保存の許可リストは変えない）。[ADR 0024](./0024-extension-reads-session-record-and-sends-through-answer.md) の決定 6 と [ADR 0025](./0025-extension-reads-and-answers-ask-user.md) の決定 5 が「そうする拡張を組み込む前に改める」としていた ADR がこれ。[ADR 0008](./0008-mit-no-server-open-source.md)・[ADR 0015](./0015-extension-points-and-separately-licensed-additions.md) の決定 3（本体はどこにも接続しない）、[ADR 0022](./0022-ask-user-with-figures.md) の Decision 2（図つきの問いの中身は Mac ではメモリにだけ）は変えない
 

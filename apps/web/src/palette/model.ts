@@ -453,6 +453,14 @@ function commandRows(i: BuildInput): Row[] {
     { keys: shownKeys("toggleWeek") },
   );
   add("undo", "palette.cmd.undo", "undo", { t: "key", id: "undo" }, { keys: shownKeys("undo") });
+  // 空き時間を送る（ux-mvp 4.25）
+  add(
+    "shareFree",
+    "palette.cmd.shareFree",
+    "clock",
+    { t: "key", id: "shareFree" },
+    { keys: shownKeys("shareFree") },
+  );
   // 集中モード（D-097。ux-mvp 4.15）: 30分 / 1時間 / 次の予定の終わりまで / 終了（集中中だけ）
   const focusCmd = (id: string, label: MessageKey) =>
     add(id, label, "focus", { t: "key", id }, { keys: shownKeys(id) });

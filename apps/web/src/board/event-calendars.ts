@@ -3,7 +3,7 @@
  * まとめて並べる。初期値は設定の書き先（Calendar.app のデフォルトカレンダー）。選び直したら、その予定だけそこへ作る
  * （設定の書き先は変えない。次に開いたときは設定の書き先に戻る）
  */
-import type { CalendarColorKey } from "@turnlane/core/web";
+import { type CalendarColorKey, compareEventTargets, isEventTarget } from "@turnlane/core/web";
 import type { CalendarView, EventsStatus } from "@turnlane/daemon";
 import { calColor } from "../lib/cal-color.ts";
 
@@ -21,14 +21,15 @@ type DefaultCalendar = NonNullable<EventsStatus["calendar"]>;
 
 /**
  * 書き先の選択肢: 書き込めて無視していない（role = source）カレンダー。設定の書き先は（無視していても）必ず含める。
- * アカウントごとにまとめる（アカウント名・名前の順。アカウントの無いものは先頭）
+ * アカウントごとにまとめる（アカウント名・名前の順。アカウントの無いものは先頭）。規則は core の isEventTarget
+ * （拡張の口と同じ）
  */
 export function eventCalendarChoices(
   calendars: readonly CalendarView[],
   defaultCal: DefaultCalendar | null,
 ): EventCalendarChoice[] {
   const out: EventCalendarChoice[] = calendars
-    .filter((c) => (c.writable && c.role === "source") || c.id === defaultCal?.id)
+    .filter((c) => isEventTarget(c, defaultCal?.id))
     .map((c) => ({
       id: c.id,
       name: c.name,
@@ -38,8 +39,7 @@ export function eventCalendarChoices(
       kind: c.kind ?? null,
     }));
   if (defaultCal && !out.some((c) => c.id === defaultCal.id)) out.push({ ...defaultCal });
-  const key = (c: EventCalendarChoice) => c.account ?? "";
-  return out.sort((a, b) => key(a).localeCompare(key(b)) || a.name.localeCompare(b.name));
+  return out.sort(compareEventTargets);
 }
 
 /** 選択を出すか（書き込める書き先が2つ以上のときだけ。1つなら今と同じ見た目） */

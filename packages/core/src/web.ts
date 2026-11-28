@@ -49,6 +49,7 @@ export {
   isCalendarColorKey,
 } from "./calendar/colors.ts";
 export { groupHolidaySources } from "./calendar/holidays.ts";
+export { compareEventTargets, isEventTarget } from "./calendar/targets.ts";
 export {
   addDays,
   dayEndMs,
@@ -219,6 +220,26 @@ export {
   shiftByDays,
   snapMs,
 } from "./plan/dnd.ts";
+export {
+  daySlots,
+  FREE_MIN_DEFAULT,
+  FREE_MIN_HIGHEST,
+  FREE_MIN_LOWEST,
+  FREE_RANGE_DEFAULT_DAYS,
+  FREE_RANGE_MAX_DAYS,
+  type FreeDay,
+  type FreeDayInput,
+  type FreeLang,
+  type FreeRangeError,
+  type FreeTextOptions,
+  freeDateLabel,
+  freeRange,
+  freeText,
+  gmtOffset,
+  rangeDays,
+  resolveFreeRange,
+  tzLine,
+} from "./plan/free-range.ts";
 export { PLACE_MAX, placeCandidates } from "./plan/place-candidates.ts";
 export {
   DEFAULT_PLANNED_SPAN,

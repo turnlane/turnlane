@@ -12,6 +12,7 @@ import { createInterface } from "node:readline";
 import { aiWorkState, baseUrl, readToken, type TurnlanePaths, VERSION } from "@turnlane/core";
 import type {
   BoardResponse,
+  FreeSlotsResponse,
   InboxResponse,
   OffTurn,
   QueueResponse,
@@ -20,7 +21,6 @@ import type {
   TaskView,
   TaskWriteResponse,
 } from "@turnlane/core/api";
-import { planWindow } from "@turnlane/core/plan";
 import { dayDiff, shiftByDays } from "@turnlane/core/web";
 import type { CliEnv } from "../env.ts";
 import {
@@ -121,37 +121,47 @@ async function dayInfo(ctx: McpContext, date: string) {
   };
 }
 
-/** 空き枠: 計画の窓（計画の目安。今日は今より後。D-106）から予定と時間ブロックを引いたもの */
-async function freeSlots(ctx: McpContext, date: string, minMinutes: number) {
-  const b = (await api<BoardResponse>(ctx, "GET", `/api/board?from=${date}&to=${date}`)).data;
-  const d = b.days[0];
-  const w = d
-    ? planWindow({ phase: d.logicalPhase, now: b.now, planned: d.plannedHours, workday: d.workday })
-    : null;
-  if (!d || !w) return [];
-  const { start, end } = w;
-  const busy = [
-    ...d.events.filter((e) => e.busy).map((e) => [e.start, e.end] as const),
-    ...d.timeBlocks.map((x) => [x.start, x.end] as const),
-  ].sort((a, b2) => a[0] - b2[0]);
-  const out: { start: string; end: string; minutes: number }[] = [];
-  let cur = start;
-  for (const [s, e] of busy) {
-    if (s > cur && Math.min(s, end) - cur >= minMinutes * 60_000)
-      out.push({
-        start: new Date(cur).toISOString(),
-        end: new Date(Math.min(s, end)).toISOString(),
-        minutes: Math.round((Math.min(s, end) - cur) / 60_000),
-      });
-    cur = Math.max(cur, e);
-  }
-  if (end - cur >= minMinutes * 60_000)
-    out.push({
-      start: new Date(cur).toISOString(),
-      end: new Date(end).toISOString(),
-      minutes: Math.round((end - cur) / 60_000),
-    });
-  return out;
+/**
+ * 空き枠（GET /api/free-slots。m2-api.md 46 章）: 計画の窓（計画の目安。今日は今より後。D-106）から予定と時間ブロックを
+ * 引いたもの。デイビューの空き枠と同じ決まり（15 分単位）。date だけなら今までどおりその日（最低 15 分）、from・to・days
+ * なら期間（最低 30 分）。どちらも日ごとの枠と貼る文（text。時刻だけで予定の題は入れない）を返す
+ */
+async function freeSlots(ctx: McpContext, a: Json) {
+  const date = str(a.date);
+  const from = str(a.from);
+  const to = str(a.to);
+  const days = num(a.days);
+  const ranged = from !== undefined || to !== undefined || days !== undefined;
+  if (date !== undefined && ranged)
+    throw new McpToolError("give date, or from with to or days, not both");
+  const min = num(a.min_minutes) ?? (ranged || date === undefined ? 30 : 15);
+  const lang = a.lang === "en" || a.lang === "ja" ? a.lang : undefined;
+  const q = new URLSearchParams({
+    ...(date !== undefined ? { from: date, to: date } : {}),
+    ...(from !== undefined ? { from } : {}),
+    ...(to !== undefined ? { to } : {}),
+    ...(days !== undefined ? { days: String(Math.round(days)) } : {}),
+    min: String(Math.round(min)),
+    ...(lang ? { lang } : {}),
+    ...(a.include_timezone === true ? { tz: "1" } : {}),
+  });
+  const r = (await api<FreeSlotsResponse>(ctx, "GET", `/api/free-slots?${q}`)).data;
+  const slot = (s: { start: number; end: number }) => ({
+    start: new Date(s.start).toISOString(),
+    end: new Date(s.end).toISOString(),
+    minutes: Math.round((s.end - s.start) / 60_000),
+  });
+  const out = r.days.map((d) => ({ date: d.date, slots: d.slots.map(slot) }));
+  return {
+    from: r.from,
+    to: r.to,
+    timezone: r.tz,
+    min_minutes: r.minMinutes,
+    // date だけの呼び方（今までの形）: その日の枠
+    ...(date !== undefined ? { slots: out[0]?.slots ?? [] } : {}),
+    days: out,
+    text: r.text,
+  };
 }
 
 export const TOOLS: Tool[] = [
@@ -249,15 +259,20 @@ export const TOOLS: Tool[] = [
   {
     name: "get_free_slots",
     description:
-      "Free slots on a date: your planned hours (the plan guide in settings) minus busy events and time blocks. Today only after now.",
+      "Free time: your planned hours (the plan guide in settings) minus busy events and time blocks, in 15-minute steps; today only after now. Pass date for one day (slots, at least 15 min by default), or from with to or days for a range (up to 31 days, both ends included; with no dates, today and the next 6 days; at least 30 min by default). Days without planned hours or free time are left out. Returns the slots per day and text: one line per day with times only (no event titles, places or calendar names), ready to paste when someone asks when you are free. lang picks the language of text (default: the app's language); include_timezone adds a time zone line.",
     inputSchema: {
       type: "object",
-      properties: { date: { type: "string" }, min_minutes: { type: "number" } },
-      required: ["date"],
+      properties: {
+        date: { type: "string", description: "YYYY-MM-DD. One day" },
+        from: { type: "string", description: "YYYY-MM-DD. First day of the range (default today)" },
+        to: { type: "string", description: "YYYY-MM-DD. Last day of the range (included)" },
+        days: { type: "number", description: "Number of days from from (1-31, default 7)" },
+        min_minutes: { type: "number", description: "Shortest slot to include (15-1440)" },
+        lang: { type: "string", enum: ["en", "ja"] },
+        include_timezone: { type: "boolean" },
+      },
     },
-    run: async (a, ctx) => ({
-      slots: await freeSlots(ctx, str(a.date) ?? (await today(ctx)), num(a.min_minutes) ?? 15),
-    }),
+    run: async (a, ctx) => freeSlots(ctx, a),
   },
   {
     name: "schedule_task",

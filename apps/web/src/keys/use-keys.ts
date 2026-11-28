@@ -167,6 +167,11 @@ export function useGlobalKeys(): void {
         void undoLast();
         return true;
       },
+      // 空き時間を送る（ux-mvp 4.25）
+      shareFree: () => {
+        setUi({ freeOpen: true, palette: null, helpOpen: false });
+        return true;
+      },
       // 集中モード（D-097）。⌘K と、割り当てたキー
       focus30: () => {
         void startFocus({ minutes: 30 });
@@ -188,6 +193,7 @@ export function useGlobalKeys(): void {
         const u = getUi();
         if (u.palette) setUi({ palette: null });
         else if (u.helpOpen) setUi({ helpOpen: false });
+        else if (u.freeOpen) setUi({ freeOpen: false });
         else if (anyPanelOpen(u))
           setUi({ panelWorkItemId: null, panelTaskId: null, panelEventId: null, panelPlan: null });
         else if (u.recordOpen) setUi({ recordOpen: false });

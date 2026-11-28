@@ -19,22 +19,25 @@ import {
 } from "@turnlane/core";
 import type { DayDetail, QueueItem } from "@turnlane/core/api";
 import type { AiSystem } from "../ai.ts";
+import type { CalendarDeps } from "../calendar/index.ts";
 import { OpError } from "../derive/ops.ts";
+import { eventCreateInput } from "../http/calendar-routes.ts";
 import type { SseHub } from "../http/sse.ts";
 import type { LaunchService } from "../launch/service.ts";
 import type { ClaudeLimitsStore } from "../limits/claude.ts";
 import type { NotifyHolds } from "../notify/runner.ts";
 import { busyIntervals } from "../planner/day.ts";
+import type { FreeRangeQuery, FreeRangeResult } from "../planner/free.ts";
 import type { TaskService } from "../planner/tasks.ts";
 import { lastPresentBefore, presenceIn } from "../presence/service.ts";
 import { childEnv, runSummaryCli } from "../summary/cli.ts";
 import type { SummaryService } from "../summary/service.ts";
 import { extAskAccess } from "./asks.ts";
-import { extCalendarEvents } from "./calendar.ts";
+import { extCalendarEvents, extEventTargets } from "./calendar.ts";
 import { extDataDir } from "./host.ts";
 import type { KeepAwake, PowerState } from "./power.ts";
 import { extSessionAccess } from "./sessions.ts";
-import type { ExtDeps } from "./types.ts";
+import type { ExtDeps, ExtResult } from "./types.ts";
 
 export interface ExtParts {
   sqlite: Database;
@@ -49,6 +52,10 @@ export interface ExtParts {
   tasks: TaskService;
   /** デイビュー（GET /api/day/:date の day） */
   day: (date: string) => DayDetail;
+  /** 期間の空き（GET /api/free-slots） */
+  freeRange: (q: FreeRangeQuery) => FreeRangeResult;
+  /** カレンダー（予定の書き先・作成・削除。カレンダーを使わない起動では undefined） */
+  calendar?: () => CalendarDeps | undefined;
   /** 稼働曜日と祝日（カレンダーが無ければ設定の稼働曜日だけ） */
   workdays: () => WorkdayRule;
   ai: AiSystem | null;
@@ -65,6 +72,17 @@ export interface ExtParts {
 }
 
 const ONE_SHOT_TIMEOUT_MS = 90_000;
+
+/** 本体の操作の失敗（OpError）を拡張の結果に（HTTP の API と同じ状態コードと言葉。ほかの例外はそのまま投げる） */
+async function opResult<T>(f: () => Promise<T>): Promise<ExtResult<T>> {
+  try {
+    return { ok: true, value: await f() };
+  } catch (e) {
+    if (e instanceof OpError && (e.status === 400 || e.status === 404 || e.status === 409))
+      return { ok: false, status: e.status, error: e.message.split(": ")[0] ?? e.message };
+    throw e;
+  }
+}
 
 export function createExtDeps(p: ExtParts, id: string): ExtDeps {
   const own = `ext.${id}.`;
@@ -191,8 +209,37 @@ export function createExtDeps(p: ExtParts, id: string): ExtDeps {
     calendar: {
       busy: (from, to) => busyIntervals(p.sqlite, from, to),
       freeSlots: (date) => p.day(date).freeSlots,
+      freeRange: (q = {}) => {
+        const r = p.freeRange(q);
+        return r.ok ? r : { ok: false, status: 400, error: r.error };
+      },
       isWorkday: (date) => isWorkday(date, p.workdays()),
       events: (from, to) => extCalendarEvents(p.sqlite, from, to),
+      eventTargets: () => extEventTargets(p.calendar?.()),
+      createEvent: async (input) => {
+        const v = eventCreateInput.safeParse(input);
+        if (!v.success) return { ok: false, status: 400, error: "invalid_input" };
+        const cal = p.calendar?.();
+        if (!cal) return { ok: false, status: 409, error: "calendar_unavailable" };
+        return opResult(async () => {
+          const e = await cal.createEvent({
+            title: v.data.title,
+            start: v.data.start,
+            end: v.data.end,
+            ...(v.data.calendarId !== undefined ? { calendarId: v.data.calendarId } : {}),
+          });
+          if (!e) throw new OpError(409, "not_synced");
+          return { id: e.id, calendarId: e.calendarId, start: e.start, end: e.end };
+        });
+      },
+      deleteEvent: async (eventId) => {
+        const cal = p.calendar?.();
+        if (!cal) return { ok: false, status: 409, error: "calendar_unavailable" };
+        return opResult(async () => {
+          await cal.deleteEvent(eventId);
+          return { ok: true as const };
+        });
+      },
     },
     notify: { hold: (filter, onHeld) => p.holds.add(filter, onHeld) },
     review: {

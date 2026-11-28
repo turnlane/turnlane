@@ -1,7 +1,7 @@
 /**
  * E2E の実行（D-092）。`bun run e2e` が Web をビルドしてからこれを呼ぶ。
  *
- *   bun e2e/run.ts [--engine chromium|webkit] [--suite board-dnd|ime|events|focus|mouse|launch|actions|actions-scratch|ext|ext-none|panels|panel-resize|away|expired|answer|answer-grace|answer-lane|hook-answer|detail-expand|detail-expand-wait|detail-expand-ask|detail-transcript|detail-image-attach|ask|onboarding|onboarding-app|onboarding-calendar-fail|boot|editing|demo|ai|palette|later]
+ *   bun e2e/run.ts [--engine chromium|webkit] [--suite board-dnd|ime|events|focus|mouse|launch|actions|actions-scratch|ext|ext-none|panels|panel-resize|away|expired|answer|answer-grace|answer-lane|hook-answer|detail-expand|detail-expand-wait|detail-expand-ask|detail-transcript|detail-image-attach|ask|onboarding|onboarding-app|onboarding-calendar-fail|boot|editing|demo|ai|palette|later|free-text]
  *
  * 既定は全スイートを WebKit だけで走らせる（アプリの殻は WKWebView。D-196。スイートごとに新しい dev-board）。
  * Chromium は `--engine chromium` を指定したときだけ。
@@ -29,6 +29,7 @@ import { eventsSuite } from "./events.e2e.ts";
 import { expiredSuite } from "./expired.e2e.ts";
 import { buildExtWeb, extNoneSuite, extSuite } from "./ext.e2e.ts";
 import { focusSuite } from "./focus.e2e.ts";
+import { freeTextSuite } from "./free-text.e2e.ts";
 import { googleInviteSuite } from "./google-invite.e2e.ts";
 import { handledStateSuite } from "./handled-state.e2e.ts";
 import { type Engine, type Result, runSuite, type Suite } from "./harness.ts";
@@ -99,6 +100,7 @@ const SUITES: Suite[] = [
   pastRemainingSuite,
   googleInviteSuite,
   syncWindowSuite,
+  freeTextSuite,
 ];
 const args = process.argv.slice(2);
 const opt = (k: string) => {

@@ -35,5 +35,7 @@ English summaries: [README.en.md](README.en.md).
 | [0029](./0029-attach-images-to-an-instruction.md) | 次の指示に画像を添える（Mac の画面が落とした・貼った画像をデーモンが一時の場所に書き、パスを文字として入力欄に入れる。中身で png / jpeg / gif / webp を確かめ 10MB まで。24 時間で消す。画面のクッキーだけが呼べる。配達の経路は変えない） | Accepted |
 | [0030](./0030-official-release-with-extensions.md) | 公式の配布物は拡張を組み込んだリリースのビルドとして出し、拡張入りでも更新を確かめる（`bun run release --ext` と拡張の側の確かめ `--check-app`、リリースのビルドの印、拡張の許可の説明を Info.plist に） | Accepted（Amends 0008 の追記 5） |
 | [0031](./0031-no-build-paths-in-the-app.md) | 配布物にビルドした人のホームのパスを入れない（シェルは `--remap-path-prefix`、カレンダーヘルパはデバッグの記号を入れない。リリースはどのファイルにもホームとリポジトリの場所が無いことを確かめて止める） | Accepted |
+| [0032](./0032-free-time-text-from-the-daemon.md) | 期間の空きの文（「いつ空いていますか」に貼る文）はデーモンが作り、画面・CLI・MCP・拡張は同じ文を受け取る。決まりはデイビューの空き枠と同じ 1 つ。文と応答に時刻のほか（予定の題・場所・カレンダー名）を入れない。期間は 31 日まで | Accepted（版は上げない: 0017） |
+| [0033](./0033-paired-devices-add-tasks-and-events.md) | ペアリングした端末から、タスク（題名と日付）・時間ブロック（Turnlane の中だけ）・予定（画面の予定の作成と同じ道でヘルパが書く）を足せる。直後の取り消しはその端末が足したものだけ。書き先のカレンダーは ID・名前・色だけを渡す。拡張点 `calendar.eventTargets`・`createEvent`・`deleteEvent` | Accepted（Amends 0027） |
 
 形式: Context / Decision / Consequences。決定を変えるときは既存の ADR を書き換えず、新しい ADR を追加して旧 ADR のステータスを `Superseded by NNNN` にする。決定の一部だけを補正する場合は、新しい ADR に `Amends NNNN`、旧 ADR に `Amended by NNNN` と書いて相互にリンクし、旧 ADR の残りの決定は有効のままとする。

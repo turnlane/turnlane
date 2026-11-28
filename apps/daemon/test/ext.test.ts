@@ -279,6 +279,18 @@ describe("テスト用の拡張", () => {
     };
     expect(board.day.timeBlocks.map((b) => b.id)).toContain(blockId);
     expect(board.day.freeSlots[0]?.start).toBe(D + 11 * H + 15 * 60_000);
+    // 期間の空きと貼る文（calendar.freeRange。GET /api/free-slots と同じ）。土曜は稼働日でないので出ない
+    const free = (await (
+      await call(daemon, "GET", "/ext/test/free?from=2026-10-02&days=2&min=60&lang=en")
+    ).json()) as { ok: boolean; value: { days: { date: string }[]; text: string } };
+    expect(free.ok).toBe(true);
+    expect(free.value.days.map((d) => d.date)).toEqual(["2026-10-02"]);
+    expect(free.value.text).toBe("Fri, Oct 2: 11:15–19:00");
+    expect(await (await call(daemon, "GET", "/ext/test/free?days=40")).json()).toEqual({
+      ok: false,
+      status: 400,
+      error: "too_long",
+    });
 
     // 土曜は稼働日でなく、空き枠も無い
     const sat = (await (

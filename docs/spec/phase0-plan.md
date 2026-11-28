@@ -1370,7 +1370,7 @@ check_changes は YOUR TURN 帯に出すタスクではないので数えない�
 | `list_tasks` | `date?`（既定は今日。`"inbox"` で Inbox、`"past"` で今日より前に残った todo / doing を日付の新しい順。0.8.2）, `include_done?` | タスク一覧 | |
 | `get_today` | — | 今日の予定・タスク・時間ブロック・空き時間・要対応件数 | 会話の冒頭で使う想定 |
 | `get_day` | `date` | 同上（任意の日） | |
-| `get_free_slots` | `date`, `min_minutes` | 空き枠 | |
+| `get_free_slots` | `date?`, `from?`, `to?`, `days?`, `min_minutes?`, `lang?`, `include_timezone?` | `{from, to, timezone, min_minutes, slots?, days, text}` | 空き枠と貼る文（m2-api 46 章。ADR 0032）。`date` だけなら今までどおりその日の `slots`（最低 15 分）、`from` と `to` か `days` なら期間（31 日まで。最低 30 分）、引数なしは今日から 7 日。`text` は 1 日 1 行で時刻だけ（予定の題は入れない） |
 | `schedule_task` | `task_id`, `date`, `start?`（HH:MM）, `duration_min?` | 更新後のタスク / 時間ブロック | `start` 指定時はタスクの時間ブロックをその時刻に置く（既にあれば動かし、無ければ作る。ブロックはタスクに1つ）。`start` 無しで日付を変えたら、時間に置いたタスクのブロックは同じ時刻のまま日をずらす（ボードのキーの移動と同じ。m2-api 14章） |
 | `complete_task` | `task_id`、または `source` + `external_id` | 更新後のタスク | 外部側で完了したものを閉じる用途。見つからなければエラー |
 | `list_your_turn` | — | 要対応キュー（WorkItem、種別、経過時間） | |
@@ -1401,6 +1401,7 @@ check_changes は YOUR TURN 帯に出すタスクではないので数えない�
 | `turnlane ai run <起動 ID>` | 「AI に頼む」が端末に入力する。依頼を1回だけ受け取り、Claude Code / Codex を引数の配列で起動して終了コードを返す（D-107。ADR 0014、m2-api 27章） |
 | `turnlane queue [--json]` | 要対応キュー |
 | `turnlane report [date] [--copy]` | 日報 Markdown（`--copy` で pbcopy） |
+| `turnlane free [--from YYYY-MM-DD] [--to YYYY-MM-DD \| --days N] [--min <分>] [--lang en\|ja] [--tz] [--copy] [--json]` | 空いている時間を貼れる文で出す（1 日 1 行、時刻だけ。m2-api 46 章）。既定は今日から 7 日・30 分以上、期間は 31 日まで |
 | `turnlane hook --tool <ToolId> [--managed-by turnlane]` | hooks から呼ばれる。`--tool` はアダプタの ToolId をそのまま受ける（Phase0 は `claude_code` / `codex`。ADR 0009）。stdin の JSON から許可リスト（`@turnlane/collectors/hook-allowlist`）のキーだけを取り出し、spool に1行追記して exit 0。デーモンとは通信しない。`--managed-by turnlane` は設定ファイル上の識別用で読み飛ばす（未知の引数も無視して exit 0）。spool には `config_root`（`CLAUDE_CONFIG_DIR` / `CODEX_HOME`、未設定なら既定のディレクトリ）も残す（S5）。Codex の行には親（codex のプロセス）の pid を `ppid` に残す（`process.ppid`。ps は起こさない。Issue #10） |
 | `turnlane hook --tool claude_code --answer [--managed-by turnlane]` | hook で答える（ADR 0023。m2-api 42 章）。Claude Code の PermissionRequest の 2 つ目のハンドラ。spool には書かない。デーモンに待つかを聞き、待つなら人の答えを long-poll で受け取って判断を出す。すぐ終わる条件・取り下げ・親が居なくなったとき・シグナルは m2-api 42 章。起動時間の目標（下）は当てない |
 | `turnlane hooks install|uninstall|status [--claude-dir <dir>]... [--codex] [--dry-run]` | 識別子付きで冪等に追加・削除する。方式は 3.6.1（S5）。変更があるときだけ書き換え前に `<実パス>.bak-turnlane-<ts>` を作る。`--dry-run` で差分を表示 |

@@ -56,6 +56,8 @@ export const ALL_KEYS: readonly KeyDef[] = [
   // 3日ボードと週表示の切り替え（D-074）。ボード以外の画面からは週表示を開く
   { id: "toggleWeek", keys: ["w"], scope: "global", label: "keys.toggleWeek" },
   { id: "undo", keys: ["mod+z"], scope: "global", label: "keys.undo" },
+  // 空き時間を送る（ux-mvp 4.25）: 期間の空きを貼れる文にする小さな画面
+  { id: "shareFree", keys: ["shift+f"], scope: "global", label: "keys.shareFree" },
   // 集中モード（D-097。ux-mvp 4.15）。既定のキーは無く、キーボードの設定で割り当てる。⌘K からも選べる
   { id: "focus30", keys: [], scope: "global", label: "keys.focus30" },
   { id: "focus60", keys: [], scope: "global", label: "keys.focus60" },

@@ -69,10 +69,11 @@ Building `Turnlane.app` and the calendar helper from source: see [docs/dev/](doc
 turnlane report                 # today's note as Markdown (--copy for the clipboard)
 turnlane report 2026-10-02
 turnlane today                  # events, tasks, Your turn
+turnlane free                   # your free time for the next 7 days, one line per day, to paste (--copy)
 turnlane add "Reply to the design review" --date 2026-10-03 --est 30
 ```
 
-The same data is exposed to agents through a stdio MCP server (`turnlane mcp`) with the tools `add_task`, `list_tasks`, `get_today`, `get_day`, `get_free_slots`, `schedule_task`, `complete_task`, `list_your_turn`, `get_ai_work`, `get_daily_report`, `report_ai_work`, and `ask_user`, so a Claude Code or Codex session can add a task to your Inbox or read today's plan.
+The same data is exposed to agents through a stdio MCP server (`turnlane mcp`) with the tools `add_task`, `list_tasks`, `get_today`, `get_day`, `get_free_slots`, `schedule_task`, `complete_task`, `list_your_turn`, `get_ai_work`, `get_daily_report`, `report_ai_work`, and `ask_user`, so a Claude Code or Codex session can add a task to your Inbox or read today's plan. `get_free_slots` also returns your free time over a range as the same pasteable text (times only, never event titles); in the app, press `⇧F` or click *Free* in the day view.
 
 ### Connect Claude Code and Codex
 

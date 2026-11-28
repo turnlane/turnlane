@@ -33,6 +33,7 @@ import { AiHoverLayer } from "../components/AiHoverCard.tsx";
 import { AskOverlay } from "../components/AskOverlay.tsx";
 import { DetailOverlay } from "../components/DetailOverlay.tsx";
 import { FocusBar } from "../components/FocusBar.tsx";
+import { FreeTextDialog } from "../components/FreeTextDialog.tsx";
 import { clientName } from "../components/items.tsx";
 import { MiniCalendar } from "../components/MiniCalendar.tsx";
 import { TooltipLayer, tipProps } from "../components/Tooltip.tsx";
@@ -113,6 +114,7 @@ export function AppShell({ conn }: { conn: ConnState }) {
       </div>
       <Toasts />
       <KeyHelp />
+      <FreeTextDialog />
       <CommandPalette />
       <FinishSheet />
       <AskOverlay />

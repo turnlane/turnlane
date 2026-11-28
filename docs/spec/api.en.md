@@ -17,6 +17,7 @@ This is an English map of the daemon's HTTP API for contributors and for people 
 |---|---|---|---|
 | GET | `/api/board?from=YYYY-MM-DD&to=YYYY-MM-DD` (or `?around=YYYY-MM-DD`) | Week or 3-day board: events, tasks, AI lane items and their run and wait spans, capacity per day | 2 |
 | GET | `/api/day/:date` | Day view: the same day in detail, with free slots and the record | 2, 15 |
+| GET | `/api/free-slots?from&to&days&min&lang&tz` | Free time from today (7 days by default, up to 31, at least 30 min) per day, and `text`: one line per day with times only, ready to paste | 46 |
 | GET | `/api/inbox` | Undated tasks | 2 |
 | GET | `/api/queue` | Your turn: open items, Later (snoozed, tomorrow, scheduled, usage limit), items in their grace period, closed today | 2, 32 |
 | GET | `/api/queue/summary` | The count for the menu bar and the tab title | 2 |

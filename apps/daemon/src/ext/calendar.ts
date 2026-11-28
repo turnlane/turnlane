@@ -4,8 +4,37 @@
  */
 import type { Database } from "bun:sqlite";
 import { derive } from "@turnlane/core";
-import { isFocusTarget } from "@turnlane/core/web";
-import type { ExtCalendarEvent } from "./types.ts";
+import { compareEventTargets, isEventTarget, isFocusTarget } from "@turnlane/core/web";
+import type { CalendarDeps } from "../calendar/index.ts";
+import type { ExtCalendarEvent, ExtEventTargets } from "./types.ts";
+
+/**
+ * 新しい予定の書き先（ExtDeps.calendar.eventTargets）。選択肢は画面の予定の作成と同じ規則（core の isEventTarget）。
+ * 既定は Calendar.app のデフォルトカレンダー（書き込めるときだけ）。渡すのは ID・名前・色だけ（アカウント名は渡さない）
+ */
+export function extEventTargets(cal: CalendarDeps | undefined): ExtEventTargets {
+  const none = (state: ExtEventTargets["state"]): ExtEventTargets => ({
+    state,
+    defaultId: null,
+    calendars: [],
+  });
+  if (!cal) return none("unavailable");
+  const st = cal.status();
+  if (!st.connected) return none("not_connected");
+  if (st.authorization !== null && st.authorization !== "fullAccess") return none("no_access");
+  if (st.events.helperOutdated) return none("helper_outdated");
+  const def = st.events.defaultCalendar === "ok" ? (st.events.calendar?.id ?? null) : null;
+  const list = cal
+    .calendars()
+    .filter((c) => c.writable && isEventTarget(c, def))
+    .sort(compareEventTargets);
+  if (list.length === 0) return none("no_calendar");
+  return {
+    state: "ok",
+    defaultId: def !== null && list.some((c) => c.id === def) ? def : null,
+    calendars: list.map((c) => ({ id: c.id, name: c.name, color: c.color })),
+  };
+}
 
 export function extCalendarEvents(db: Database, from: number, to: number): ExtCalendarEvent[] {
   return db

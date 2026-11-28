@@ -8,7 +8,7 @@ import type { CliEnv } from "../env.ts";
 import { notRunning, tr } from "../lang.ts";
 import { dur } from "./ai.ts";
 
-async function requireDaemon(env: CliEnv): Promise<boolean> {
+export async function requireDaemon(env: CliEnv): Promise<boolean> {
   if (await daemonHealth(env)) return true;
   env.err(notRunning());
   return false;
@@ -17,7 +17,7 @@ async function requireDaemon(env: CliEnv): Promise<boolean> {
 /** pbcopy に渡す（テストでは差し替える） */
 export type Copier = (text: string) => Promise<boolean>;
 
-const pbcopy: Copier = async (text) => {
+export const pbcopy: Copier = async (text) => {
   try {
     const p = Bun.spawn(["/usr/bin/pbcopy"], { stdin: "pipe", stdout: "ignore", stderr: "ignore" });
     p.stdin.write(text);

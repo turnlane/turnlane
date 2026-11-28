@@ -82,6 +82,9 @@ export function parseArgs(args: string[]): {
     "--error-kind",
     "--at",
     "--client-id",
+    // turnlane free（m2-api.md 46 章）
+    "--to",
+    "--min",
     // turnlane skill（ADR 0022）
     "--claude-md",
     "--agents-md",

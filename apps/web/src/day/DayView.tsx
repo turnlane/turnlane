@@ -90,6 +90,7 @@ import { Nums } from "../components/Nums.tsx";
 import { useOpenWith } from "../components/OpenWith.tsx";
 import { StatusIcon } from "../components/StatusIcon.tsx";
 import { SyncRangeNote } from "../components/SyncRangeNote.tsx";
+import { tipProps } from "../components/Tooltip.tsx";
 import { closedFallback, closedLabel, primaryFollowUp, TurnRow } from "../components/TurnRow.tsx";
 import { Check } from "../components/ui.tsx";
 import { answerable, useAnswerEnabled } from "../data/answer.ts";
@@ -114,6 +115,7 @@ import {
 import { countedTurns, turnRows, useDay, useProjects, useQueue } from "../data/queries.ts";
 import { TimelineMarks, useTimelineMarks } from "../ext/marks.tsx";
 import { type MessageKey, useI18n } from "../i18n/index.tsx";
+import { keyLabel, shownKeys } from "../keys/keymap.ts";
 import { useKeys } from "../keys/use-keys.ts";
 import { dayNav } from "../lib/board-nav.ts";
 import { useNow } from "../lib/clock.ts";
@@ -885,12 +887,22 @@ function SummaryBar({ day, tz }: { day: DayDetail; tz: string }) {
       </div>
       <div className="flex min-w-0 flex-col items-end gap-1">
         {free > 0 ? (
-          <span className="flex items-baseline gap-1.5" title={t("totals.free.def")}>
+          // 押すと空き時間を送る画面（ux-mvp 4.25）。今日からの期間の空きを貼れる文にする
+          <button
+            type="button"
+            className="-mx-1.5 -my-0.5 flex items-baseline gap-1.5 rounded-control px-1.5 py-0.5 hover:bg-sunken"
+            onClick={() => setUi({ freeOpen: true })}
+            {...tipProps(
+              `${t("totals.free.def")}\n${t("free.open")}`,
+              shownKeys("shareFree").map(keyLabel)[0],
+            )}
+            data-testid="day-free"
+          >
             <span className="text-fg2 text-meta">{t("totals.free")}</span>
             <span className="font-mono font-semibold text-fg text-title leading-6">
               {fmtDuration(free)}
             </span>
-          </span>
+          </button>
         ) : null}
         <div className="truncate whitespace-pre text-fg2 text-meta" data-testid="day-totals">
           {parts.map((p, i) => (

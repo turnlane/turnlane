@@ -24,6 +24,7 @@ import type {
   ClaudeLimits,
   CreateTaskInput,
   DayDetail,
+  FreeSlotsResponse,
   InstructCheck,
   InstructInput,
   InstructResult,
@@ -101,6 +102,17 @@ export type ExtResult<T> =
   | { ok: true; value: T }
   | { ok: false; status: 400 | 404 | 409; error: string };
 
+/** calendar.freeRange の問い（m2-api.md 46 章） */
+export interface ExtFreeRangeQuery {
+  from?: string;
+  to?: string;
+  days?: number;
+  minMinutes?: number;
+  lang?: "en" | "ja";
+  /** 文の最後に時間帯の 1 行を足す（既定は足さない） */
+  withTz?: boolean;
+}
+
 /** 時刻付きの予定の事実（題名・場所・参加者は渡さない） */
 export interface ExtCalendarEvent {
   id: string;
@@ -162,6 +174,29 @@ export interface ExtAskChange {
   state: AskState;
   /** まだ一覧（`ai.asks.list`）に出る（開いている、または返したが AI がまだ受け取っていない） */
   live: boolean;
+}
+
+/**
+ * 新しい予定の書き先（`calendar.eventTargets`。画面の予定の作成と同じ選択肢と既定）。中身（予定）は付けない。
+ * state は予定を作れるか: ok = 作れる、unavailable = カレンダーの部品が無い（カレンダーを使わない起動）、
+ * not_connected = ヘルパにつながっていない、no_access = カレンダーの許可が無い、helper_outdated = ヘルパが古い
+ * （予定を作れない版）、no_calendar = 書き込めるカレンダーが無い
+ */
+export interface ExtEventTargets {
+  state: "ok" | "unavailable" | "not_connected" | "no_access" | "helper_outdated" | "no_calendar";
+  /** 既定の書き先（Calendar.app のデフォルトカレンダー。書き込めて、選択肢にあるときだけ。無ければ null） */
+  defaultId: string | null;
+  /** 書き先の選択肢（core の isEventTarget。アカウント・名前の順）。color はカレンダーアプリの色（#rrggbb か null） */
+  calendars: { id: string; name: string; color: string | null }[];
+}
+
+/** `calendar.createEvent` で作った予定（題名は返さない。必要なら day.get で読む） */
+export interface ExtCreatedEvent {
+  id: string;
+  /** 書いたカレンダー（calendar.id） */
+  calendarId: string;
+  start: number;
+  end: number;
 }
 
 /** ExtDeps.tasks.update で変えられるもの */
@@ -298,10 +333,36 @@ export interface ExtDeps {
      * 稼働日でない日は空）
      */
     freeSlots(date: string): Interval[];
+    /**
+     * 期間の空きと貼る文（`GET /api/free-slots` と同じ。m2-api.md 46 章）。日ごとの空き枠は freeSlots と同じ決まりで、
+     * 最低の長さ（既定 30 分。15〜1440）に届く枠だけ、空きの無い日は入れない。期間は from（既定は今日）から to か
+     * days（既定 7 日）まで、両端を含めて 31 日まで。文の言語の既定は設定の言語（「システム」なら英語）。
+     * 予定の題・場所・カレンダー名は返さない。入力が合わなければ 400（bad_date・bad_range・too_long・bad_min）
+     */
+    freeRange(q?: ExtFreeRangeQuery): ExtResult<FreeSlotsResponse>;
     /** 稼働日か（設定の稼働曜日と、祝日のカレンダーの祝日） */
     isWorkday(date: string): boolean;
     /** busy な時刻付きの予定（終日・取り消し・自分の時間ブロックは除く）。開始の順 */
     events(from: number, to: number): ExtCalendarEvent[];
+    /** 新しい予定の書き先と、予定を作れるか（画面の予定の作成と同じ選択肢・既定） */
+    eventTargets(): ExtEventTargets;
+    /**
+     * 予定を作る（画面の予定の作成 `POST /api/calendar-events` と同じ検証・書き方。ヘルパが EventKit で書く。ADR 0012）。
+     * calendarId（eventTargets の id）を省くと Calendar.app のデフォルトカレンダー。終日の予定は作れない（画面と同じ）。
+     * 400 invalid_input（題名が空・500 字を超える・終わりが始まりより前）、409 はヘルパの言葉（helper_not_connected・
+     * helper_outdated・calendar_unavailable など）、カレンダーがまだ同期されていなければ 409 not_synced
+     */
+    createEvent(p: {
+      title: string;
+      start: number;
+      end: number;
+      calendarId?: string;
+    }): Promise<ExtResult<ExtCreatedEvent>>;
+    /**
+     * 予定を消す（画面の削除 `DELETE /api/calendar-events/:id` と同じ。編集できる予定だけ）。
+     * 404 not_found、409 は編集できない理由かヘルパの言葉
+     */
+    deleteEvent(id: string): Promise<ExtResult<{ ok: true }>>;
   };
   notify: {
     /**
