@@ -11,6 +11,7 @@
  * - 朝と夕方: 朝の計画の案内・日報の AI 要約・持ち越し
  * - 開く（D-059。ux-mvp 4.11）/ プロジェクト / キーボード（D-077。D-080 のアコーディオンは外した）
  * - デスクトップアプリ: 状態・ログイン時起動 / データ: バックアップ・書き出し・プライバシー
+ * - このアプリについて: 本体と組み込んだ拡張のライセンスと第三者の部品の表記（ADR 0015 の決定 2。AboutSection）
  * 説明文の側が折り返し、セグメント・ボタンは折り返さない（D-069 (2)）。
  */
 
@@ -30,6 +31,7 @@ import { api, unwrap } from "../lib/api.ts";
 import { inDesktop } from "../lib/desktop.ts";
 import { isImeKey } from "../lib/ime.ts";
 import { requestUpdateCheck } from "../lib/update-line.ts";
+import { AboutSection } from "./AboutSection.tsx";
 import { KeyboardSection } from "./KeyboardSection.tsx";
 import { LaunchSection } from "./LaunchSettings.tsx";
 import { PlanGuideSection } from "./PlanGuideSection.tsx";
@@ -297,6 +299,8 @@ export function SettingsPane({ section }: { section: SettingsSectionId }) {
           <StoredDetailSection />
         </>
       );
+    case "about":
+      return <AboutSection />;
   }
 }
 

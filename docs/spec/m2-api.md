@@ -1195,6 +1195,7 @@ interface SearchEvent {
 | ルート | `/api/ext/<id>/*`。認証・no-store・操作の記録は本体の `/api` と同じ。型付きクライアント（`AppType`）には入らない |
 | 版 | `EXT_API_VERSION` は 2（2026-10-14。D-192 で `morningSteps` / `shutdownSteps` / `useStepFoot` / `nextStep` / `morning.claim` を消し、`todayNotices` と `ExtTaskOrigin.primary` を足した互換を壊す変更。ADR 0017） |
 | 許可の説明（`extension.json` の `usage`） | `{ "NS…UsageDescription": "<文>" }`。`build:app` が Turnlane.app の Info.plist に入れ、`checkBundle` で確かめる（デーモンの許可は責任のあるアプリの Turnlane.app に帰属するため）。本体が入れる説明（カレンダー・オートメーション）は上書きできない。2 つの拡張が同じキーに違う文を書けば組み立てない（ADR 0030） |
+| ライセンスの表記（`extension.json` の `notices`） | `{ "name": "<画面に出す名前>", "license": "<相対パス>", "thirdParty": "<相対パス>" }`（thirdParty は省ける）。`build.ts` が設定の「このアプリについて」と `GET /api/notices`（45 章）の一覧に本体の後に入れ、`build:app` が `Contents/Resources/Notices/ext-<id>/LICENSE`（と `THIRD_PARTY_NOTICES.md`）に写す。Turnlane.app に組み込む拡張は必須（無ければ組み立てない）。`checkBundle` は Info.plist の `TurnlaneExtensions` の拡張ごとに LICENSE があることを確かめる（ADR 0015 の決定 2・追記 2026-11-28） |
 | start / stop | デーモンの起動の最後と停止の最初 |
 | 部品（ExtDeps） | DB（拡張のテーブルだけ書く）・時計・設定・SSE・タスク（add_task と同じ。変える・消す・完了の取り消し・時間ブロック）・自分の番の一覧・起動（ADR 0014。`trigger` を指定できる。捨てる）・在席・カレンダー（busy・空き枠・予定の事実）・通知の保留・確認支援（差分の中身）・AI の1回の実行（日報の要約と同じ起動。応答の形・アカウント）・スリープさせない（`caffeinate -i -w <pid>`。ディスプレイは止めない）・電源とふたの状態・Claude の利用枠・AI の作業の記録を範囲で読む・次の指示と答え・1 日のビュー（ADR 0024）・図つきの問いを読む・答える（ADR 0025） |
 | 予定の事実 `calendar.events(from, to)` | busy な時刻付きの予定（終日・取り消し・自分の時間ブロックを除く）を開始の順に `{ id, start, end, meeting }`。`meeting` は集中モードの対象（参加者か会議リンク。`isFocusTarget` の meetings）と同じ。題名・場所・参加者は渡さない |
@@ -1578,3 +1579,14 @@ Claude Code の PermissionRequest の 2 つ目のハンドラ（`turnlane hook -
 - 消す: 名前の時刻から 24 時間以上たったもの（時計が 24 時間以上戻ったものも）を、起動時と受け取りのたびに消す（`imageExpired`）。こちらの名前でないファイルは消さない
 - ログに出すのは消した件数（`images.swept`）と失敗の種類（`images.write_failed` など。パス・名前は出さない）だけ。DB・SSE に何も書かない
 - web: `apps/web/src/lib/image-attach.ts`（送る前の確かめ・カーソルの位置に入れる形・失敗の言葉）、`apps/web/src/components/useImageAttach.ts`（落とす・貼るの手）
+
+## 45. ライセンスの表記（2026-11-28。ADR 0015 の決定 2、[ux-mvp.md](ux-mvp.md) 4.14）
+
+設定の「このアプリについて」と `turnlane licenses` が、本体と組み込んだ拡張のライセンスと第三者の部品の表記を読む。実装は `apps/daemon/src/notices.ts`・`scripts/ext-manifest.ts`（`noticeSets`）・`apps/web/src/routes/AboutSection.tsx`・`apps/cli/src/commands/licenses.ts`。
+
+- `GET /api/notices` → `NoticesResponse` `{ notices: NoticeSet[] }`。`NoticeSet` は `{ id, ext, name, license, thirdParty }`（本体は `id: "turnlane"`・`ext: false`・`name: "Turnlane"`、拡張は拡張の id と `extension.json` の `notices.name`）。並びは本体が先、拡張は組み込んだ順。`thirdParty` は Markdown のまま（無ければ null）。認証・no-store は本体の `/api` と同じ。保存しない・ログに出さない
+- 文の出どころ: 単一バイナリは `scripts/build.ts` がビルドのときに `.build/notices.gen.ts`（本体の `LICENSE`・`THIRD_PARTY_NOTICES.md` と、`--ext` の拡張の `notices` のファイル）を作って埋め込む。ソースから動かすとき（dev:daemon・テスト）はリポジトリの直下のファイルから本体の分だけ（dev-board は `--ext` の拡張の分も足す）
+- アプリの中のファイル: `build:app` が `Turnlane.app/Contents/Resources/Notices/` に `LICENSE`・`THIRD_PARTY_NOTICES.md`、拡張ごとに `ext-<id>/LICENSE`（と `THIRD_PARTY_NOTICES.md`）を写し、`checkBundle` が空でないことを確かめる
+- 第三者の部品の表記は `bun scripts/third-party-notices.ts` が依存（workspace の `dependencies` を推移的に、Rust はデスクトップの殻の通常の依存）から起こす。手で書かない。JavaScript の部品の表が今の依存と同じことを `test/third-party-notices.test.ts` で見る。拡張の側は同じスクリプトの `collectJsFrom`・`renderJsTable`・`renderJsLicenseTexts` で自分の表記を作れる
+- 画面の件数（`第三者の部品の表記（N 件）`）は表の行の数（core の `thirdPartyCount`）
+- `turnlane licenses [--json]`: 見出し（名前と、本体か拡張か）・ライセンスの全文・第三者の部品の表記を順に出す。`--json` は応答のまま。デーモンが動いていなければ 1

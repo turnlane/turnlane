@@ -528,6 +528,7 @@ export const ja: Dict = {
   "settings.nav.keyboard": "キーボード",
   "settings.nav.desktop": "デスクトップアプリ",
   "settings.nav.data": "データ",
+  "settings.nav.about": "このアプリについて",
   "settings.search": "設定を検索",
   "settings.search.none": "該当する設定はありません。",
   "settings.hooks": "hooks",
@@ -552,6 +553,16 @@ export const ja: Dict = {
   "settings.data.privacy": "プライバシー",
   "settings.data.privacy.hint":
     "データはこの Mac に保存します。Turnlane は会話の文を LLM・サーバー・テレメトリに送りません。保存するのは下の「待ちの中身」だけ（伏せ字の後）で、アカウントもサーバーもありません。",
+  "settings.about.licenses": "ライセンス",
+  "settings.about.licenses.hint":
+    "Turnlane の本体は MIT ライセンスのオープンソースです。公式の配布物には、別のライセンスの拡張が入ることがあります。それぞれのライセンスの全文と、同梱している第三者の部品の表記を下に出します。turnlane licenses でも同じものを出せます。",
+  "settings.about.kind.core": "本体 · MIT ライセンス",
+  "settings.about.kind.ext": "このビルドに入っている拡張 · 本体とは別のライセンス",
+  "settings.about.licenseText": "ライセンスの全文",
+  "settings.about.thirdParty": "第三者の部品の表記",
+  "settings.about.thirdPartyCount": "第三者の部品の表記（{count} 件）",
+  "settings.about.loading": "読み込んでいます…",
+  "settings.about.error": "ライセンスの表記を読めませんでした。",
   "settings.data.storeDetail": "待ちの中身を保存する",
   "settings.data.storeDetail.hint":
     "伏せ字をかけた後の、あなたの指示の 1 行目・AI の問いと選択肢・許可を求めたツールとコマンド・エラーの種類だけをこの Mac に保存します。件名が 1 日の中で変わらず、Claude Code が記録を消した後も件名と待ちの中身が残ります。AI の発言の本文・差分・ファイルの中身は保存しません。どれも LLM・サーバー・テレメトリには送りません。オフにすると表示する間だけ記録から読みます。",

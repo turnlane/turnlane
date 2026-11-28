@@ -14,6 +14,7 @@ export {
 } from "./answer.ts";
 export { isInternalSource } from "./api/common.ts";
 export type * from "./api/index.ts";
+export { thirdPartyCount } from "./api/notices.ts";
 export {
   addTaskToBoard,
   addTaskToInbox,

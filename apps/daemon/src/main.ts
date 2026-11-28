@@ -30,6 +30,7 @@ import {
   updateChannel,
   VERSION,
 } from "@turnlane/core";
+import type { NoticeSet } from "@turnlane/core/api";
 import { updateMenuItem } from "@turnlane/core/web";
 import { type AiSystem, createAiSystem } from "./ai.ts";
 import { type BridgeSocket, HelperBridge } from "./calendar/bridge.ts";
@@ -56,6 +57,7 @@ import { BackupJob } from "./jobs/backup.ts";
 import { LaunchService } from "./launch/service.ts";
 import { type LaunchSystem, SystemLaunch } from "./launch/system.ts";
 import { ClaudeLimitsStore } from "./limits/claude.ts";
+import { repoNotices } from "./notices.ts";
 import { NotifyHolds, NotifyRunner, notifyLocale } from "./notify/runner.ts";
 import { ensureOnboarding, OnboardingService, readExtraRoots } from "./onboarding/service.ts";
 import { AppFinder, selectedApp } from "./open/apps.ts";
@@ -148,6 +150,11 @@ export interface StartOptions {
    * bin.ts は defaultImageDir() を渡す。dev:board と E2E は一時 HOME の下を渡す
    */
   images?: false | { dir: string; maxBytes?: number; maxAgeMs?: number };
+  /**
+   * ライセンスの表記（ADR 0015 の決定 2。GET /api/notices）。単一バイナリでは scripts/build.ts が作る .build/notices.gen.ts の
+   * 一覧（本体と組み込んだ拡張）。省略時はリポジトリの直下のファイルから本体の分だけ（repoNotices）
+   */
+  notices?: readonly NoticeSet[];
   /** スリープさせない（ExtDeps.power）。省略時は何もしない（テストが caffeinate を起こさないように）。bin.ts は本物を渡す */
   power?: PowerSystem;
   /**
@@ -718,6 +725,7 @@ export async function startDaemon(opts: StartOptions): Promise<RunningDaemon> {
   images?.start();
   const appDeps = {
     extRoutes,
+    notices: opts.notices ?? repoNotices(),
     images: () => images ?? undefined,
     token,
     desktop: desktopStore,

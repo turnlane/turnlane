@@ -26,6 +26,11 @@ fi
 
 # 版はルートの package.json から（M6-17。scripts/version.ts）。tauri.conf.json の version は使わない
 VERSION="$(cd "${ROOT}" && bun scripts/version.ts)"
+# 実行ファイルにビルドした人の場所（cargo のレジストリ・rust-src・リポジトリの絶対パス）を入れない（ADR 0031）。
+# panic の場所の文字列を --remap-path-prefix で置き換える。区切りは 0x1f（パスに空白があってもよい）
+CARGO_ENCODED_RUSTFLAGS="$(cd "${ROOT}" && bun scripts/build-paths.ts rustflags)"
+export CARGO_ENCODED_RUSTFLAGS
+unset RUSTFLAGS
 
 cd "${HERE}"
 if [ -n "${FEATURES}" ]; then

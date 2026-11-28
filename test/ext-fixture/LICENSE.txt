@@ -1,0 +1,3 @@
+Test extension license
+
+This text stands in for the license of an extension in tests. It is not a real license.

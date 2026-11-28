@@ -10,7 +10,8 @@
  *    TURNLANE_NOTARY_PROFILE がある。--allow-adhoc は開発の確かめ用に署名・公証・ブランチを緩める（公開はできない）
  * 2. bun run check（--skip-check で省く）
  * 3. build:app --zip --download-url <Releases の zip>（リリースのビルド。--ext があれば拡張を組み込む。ADR 0015・0030）。
- *    出力は out/release/。--check-app があれば、できたアプリを `bun <script> <Turnlane.app>` で確かめる（読むだけ。
+ *    出力は out/release/。どのファイルにもビルドした人のホーム・リポジトリの場所が無いことを確かめる（ADR 0031。
+ *    --from-app と使い直す一式のアプリも）。--check-app があれば、できたアプリを `bun <script> <Turnlane.app>` で確かめる（読むだけ。
  *    拡張の側が「配布物に入ってはいけない物・入っているべき物」を確かめる口。本体は中身を知らない）
  * 4. dist/release/v<版>/ に zip・その複製の Turnlane.zip・latest.json・<zip>.sha256・cask・notes.md（CHANGELOG の節）を置く
  * 5. tap: --tap-dir（既定はリポジトリの隣の <TAP_REPO>）があれば Casks/<token>.rb を描いてその repo でコミットだけ作る
@@ -51,6 +52,7 @@ import {
 import { parseLatest } from "../packages/core/src/update.ts";
 import { codesignIdentity } from "./build.ts";
 import { APP_NAME, buildApp, keepSymbols, packageApp, verifyDistribution } from "./build-app.ts";
+import { buildPathNeedles, buildPathProblems } from "./build-paths.ts";
 import { readExtManifests } from "./ext-manifest.ts";
 import { renderCaskFile, TAP_CASK_PATH } from "./release/cask.ts";
 import {
@@ -238,6 +240,8 @@ function validateFromApp(app: string, identity: string, version: string, want: A
     results,
     extensions: want.extensions,
   });
+  // ビルドした人のホーム・リポジトリの場所が入ったアプリは出さない（ADR 0031）
+  if (isDirectory) r.errors.push(...buildPathProblems(app, buildPathNeedles()));
   if (isDirectory && want.checkApp) {
     const e = runCheckApp(want.checkApp, app);
     if (e) r.errors.push(e);

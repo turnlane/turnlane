@@ -13,6 +13,7 @@ import {
   resolveUpdateFeed,
   VERSION,
 } from "@turnlane/core";
+import type { NoticeSet } from "@turnlane/core/api";
 import { cliCalendarConnect, openSystemSettings } from "./calendar/connect.ts";
 import { systemPower } from "./ext/power.ts";
 import type { DaemonExtensionFactory } from "./ext/types.ts";
@@ -33,12 +34,14 @@ function cliBesideDaemon(): string {
 
 /**
  * extensions は組み込む拡張（ADR 0015）。単一バイナリでは scripts/build.ts の生成するエントリが .build/extensions.gen.ts の
- * 一覧を渡す（公開のビルドでは空）。bun で直接動かすとき（開発中）は拡張なし
+ * 一覧を渡す（公開のビルドでは空）。bun で直接動かすとき（開発中）は拡張なし。
+ * notices はライセンスの表記（.build/notices.gen.ts。本体と組み込んだ拡張）。省略時はリポジトリの直下のファイルから本体の分
  */
 export async function runDaemon(
   argv: string[],
   embedded?: StaticAssets,
   extensions: readonly DaemonExtensionFactory[] = [],
+  notices?: readonly NoticeSet[],
 ): Promise<void> {
   if (argv.includes("--version") || argv.includes("-v")) {
     console.log(`turnlaned ${VERSION}`);
@@ -65,6 +68,7 @@ export async function runDaemon(
       paths,
       logger,
       assets,
+      ...(notices ? { notices } : {}),
       ingest: { vars: process.env, gh: new SystemGh() },
       presence: { reader: new SystemPresenceReader() },
       // 端末に入力する turnlane: turnlaned と同じ場所（~/.local/bin か Turnlane.app/Contents/Helpers）の turnlane。開発中（bun 実行）は PATH の turnlane

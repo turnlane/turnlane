@@ -552,6 +552,7 @@ export const en = {
   "settings.nav.keyboard": "Keyboard",
   "settings.nav.desktop": "Desktop app",
   "settings.nav.data": "Data",
+  "settings.nav.about": "About",
   "settings.search": "Search settings",
   "settings.search.none": "No settings match.",
   "settings.hooks": "Hooks",
@@ -577,6 +578,16 @@ export const en = {
   "settings.data.privacy": "Privacy",
   "settings.data.privacy.hint":
     "Your data is kept on this Mac. Turnlane never sends conversation text to an LLM, a server, or telemetry. Only the masked wait details below are stored, and Turnlane has no account or server.",
+  "settings.about.licenses": "Licenses",
+  "settings.about.licenses.hint":
+    "Turnlane itself is open source under the MIT License. The official build may also include an extension under a separate license. Below are the full text of each license and the notices for the third-party components each one bundles. turnlane licenses prints the same.",
+  "settings.about.kind.core": "Turnlane itself · MIT License",
+  "settings.about.kind.ext": "Extension in this build · separate license",
+  "settings.about.licenseText": "License text",
+  "settings.about.thirdParty": "Third-party notices",
+  "settings.about.thirdPartyCount": "Third-party notices ({count})",
+  "settings.about.loading": "Loading…",
+  "settings.about.error": "Couldn't load the licenses.",
   "settings.data.storeDetail": "Keep what the AI waited on",
   "settings.data.storeDetail.hint":
     "Stores only, after masking: the first line of each of your instructions, the AI's question and options, the tool and command it asked to run, and the error kind. Names stay the same all day and survive Claude Code deleting its logs. AI replies, diffs and file contents are never stored. None of it is sent to an LLM, a server, or telemetry. Turn off to read from the session logs only while shown.",

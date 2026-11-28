@@ -129,7 +129,7 @@ import {
   updateRow,
   wallToEpoch,
 } from "../packages/core/src/index.ts";
-import { extArgs, readExtManifests } from "./ext-manifest.ts";
+import { extArgs, noticeSets, readExtManifests } from "./ext-manifest.ts";
 
 const TZ = "Asia/Tokyo";
 const ROOT = resolve(import.meta.dir, "..");
@@ -2434,7 +2434,8 @@ const paths = {
 // 拡張（ADR 0015）: --ext <dir>（extension.json）。Web は --web-dist に拡張を組み込んだビルドを渡す（e2e/run.ts が作る）
 const extDirs = extArgs(args);
 const extFactories: DaemonExtensionFactory[] = [];
-for (const m of readExtManifests(extDirs))
+const extManifests = readExtManifests(extDirs);
+for (const m of extManifests)
   if (m.daemon)
     extFactories.push(((await import(m.daemon)) as { default: DaemonExtensionFactory }).default);
 const dist = resolve(opt("--web-dist") ?? join(ROOT, "apps/web/dist"));
@@ -2470,6 +2471,8 @@ const d = await startDaemon({
     finishWaitMs: 1_500,
   },
   extensions: extFactories,
+  // ライセンスの表記（本体と、--ext の拡張の extension.json の notices）
+  notices: noticeSets(extManifests, ROOT),
   // スリープさせないは記録だけ（caffeinate を起こさない）
   power: new FakePower(),
   // 指示に添える画像（ADR 0029）は一時 HOME の下に書く（実行環境の一時ディレクトリに書かない）

@@ -1,4 +1,5 @@
 import { tokenEquals } from "@turnlane/core";
+import type { NoticeSet, NoticesResponse } from "@turnlane/core/api";
 import type { UpdateMenuItem } from "@turnlane/core/web";
 import { Hono } from "hono";
 import type { CalendarDeps } from "../calendar/index.ts";
@@ -61,6 +62,8 @@ export interface AppDeps {
   limits?: () => ClaudeLimitsStore | undefined;
   /** 指示に添える画像の受け口（POST /api/images。ADR 0029）。無ければ 409 */
   images?: () => ImageDrop | undefined;
+  /** ライセンスの表記（ADR 0015 の決定 2。GET /api/notices）。無ければ空の一覧 */
+  notices?: readonly NoticeSet[];
   /** 拡張のルート（ADR 0015）。`/api/ext/<id>/*` に付ける。型付きクライアント（AppType）には入らない */
   extRoutes?: readonly { id: string; app: Hono }[];
 }
@@ -98,6 +101,9 @@ function createCoreApi(deps: AppDeps) {
     })
     .get("/health", (c) => c.json(deps.health()))
     .get("/events", (c) => deps.hub.handle(c))
+    .get("/notices", (c) =>
+      c.json({ notices: [...(deps.notices ?? [])] } satisfies NoticesResponse),
+    )
     .post("/admin/backup", (c) => c.json(deps.admin.backup()))
     .route(
       "/",

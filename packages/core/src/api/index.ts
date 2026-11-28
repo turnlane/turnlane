@@ -14,6 +14,7 @@ export * from "./last-reply.ts";
 export * from "./launch.ts";
 export * from "./limits.ts";
 export * from "./live.ts";
+export * from "./notices.ts";
 export * from "./onboarding.ts";
 export * from "./open.ts";
 export * from "./queue.ts";

@@ -15,12 +15,10 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
-const args = process.argv.slice(2);
-const outIdx = args.indexOf("--out");
-const OUT = resolve(ROOT, outIdx >= 0 ? (args[outIdx + 1] ?? "") : "THIRD_PARTY_NOTICES.md");
-const CHECK = args.includes("--check");
+/** 生成先（--out。既定はリポジトリの直下）。Rust の節を前回のまま残すときに読む */
+let OUT = join(ROOT, "THIRD_PARTY_NOTICES.md");
 
-interface JsPackage {
+export interface JsPackage {
   name: string;
   version: string;
   license: string;
@@ -97,11 +95,20 @@ function workspacePackages(): { dir: string; pkg: Record<string, unknown> }[] {
 
 /** 実行時の依存を推移的に辿る（devDependencies は見ない） */
 export function collectJs(): JsPackage[] {
-  const seen = new Map<string, JsPackage>();
   const queue: { name: string; from: string }[] = [];
   for (const { dir, pkg } of workspacePackages())
     for (const name of Object.keys((pkg.dependencies as Record<string, string>) ?? {}))
       if (!name.startsWith("@turnlane/")) queue.push({ name, from: dir });
+  return collectJsFrom(queue);
+}
+
+/**
+ * 与えた依存（名前と、解決を始めるディレクトリ）から実行時の依存を推移的に辿る。拡張の側の表記の生成も使う
+ * （拡張のリポジトリから `core/scripts/third-party-notices.ts` を import する）
+ */
+export function collectJsFrom(start: readonly { name: string; from: string }[]): JsPackage[] {
+  const seen = new Map<string, JsPackage>();
+  const queue = [...start];
   while (queue.length) {
     const { name, from } = queue.shift() as { name: string; from: string };
     let file: string;
@@ -263,12 +270,7 @@ export function render(js: JsPackage[], crates: CargoPackage[] | null): string {
   lines.push("");
   lines.push("## JavaScript packages");
   lines.push("");
-  lines.push("| Package | Version | License | Source |");
-  lines.push("|---|---|---|---|");
-  for (const p of js)
-    lines.push(
-      `| ${p.name} | ${p.version} | ${p.license} | ${p.homepage ? `<${p.homepage}>` : ""} |`,
-    );
+  lines.push(...renderJsTable(js));
   lines.push("");
   lines.push("## Rust crates (desktop shell)");
   lines.push("");
@@ -278,6 +280,24 @@ export function render(js: JsPackage[], crates: CargoPackage[] | null): string {
   lines.push("");
   lines.push("## License texts (JavaScript packages)");
   lines.push("");
+  lines.push(...renderJsLicenseTexts(js));
+  return `${lines.join("\n").trimEnd()}\n`;
+}
+
+/** JavaScript の部品の表（Markdown の行） */
+export function renderJsTable(js: readonly JsPackage[]): string[] {
+  return [
+    "| Package | Version | License | Source |",
+    "|---|---|---|---|",
+    ...js.map(
+      (p) => `| ${p.name} | ${p.version} | ${p.license} | ${p.homepage ? `<${p.homepage}>` : ""} |`,
+    ),
+  ];
+}
+
+/** JavaScript の部品のライセンス文（Markdown の行。部品ごとに見出しと全文） */
+export function renderJsLicenseTexts(js: readonly JsPackage[]): string[] {
+  const lines: string[] = [];
   for (const p of js) {
     lines.push(`### ${p.name} ${p.version} (${p.license})`);
     lines.push("");
@@ -292,10 +312,14 @@ export function render(js: JsPackage[], crates: CargoPackage[] | null): string {
     }
     lines.push("");
   }
-  return `${lines.join("\n").trimEnd()}\n`;
+  return lines;
 }
 
 if (import.meta.main) {
+  const args = process.argv.slice(2);
+  const outIdx = args.indexOf("--out");
+  if (outIdx >= 0) OUT = resolve(ROOT, args[outIdx + 1] ?? "");
+  const CHECK = args.includes("--check");
   const text = render(collectJs(), collectCargo());
   if (CHECK) {
     const cur = existsSync(OUT) ? readFileSync(OUT, "utf8") : "";

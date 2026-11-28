@@ -19,6 +19,7 @@ export const SETTINGS_SECTION_IDS = [
   "keyboard",
   "desktop",
   "data",
+  "about",
 ] as const;
 /** 本体の節と、拡張の節（ADR 0015。`ext-<拡張の id>-<節の id>`） */
 export type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number] | `ext-${string}`;
@@ -249,13 +250,27 @@ const CORE_SECTIONS: SettingsSection[] = [
       },
     ],
   },
+  {
+    // ライセンスの表記（ADR 0015 の決定 2）。本体と、組み込んだ拡張の分
+    id: "about",
+    title: "settings.nav.about",
+    items: [
+      {
+        anchor: "licenses",
+        title: "settings.about.licenses",
+        hint: "settings.about.licenses.hint",
+      },
+      { anchor: "licenses", title: "settings.about.thirdParty" },
+    ],
+  },
 ];
 
-/** 拡張の節（ADR 0015）は「データ」の前に入れる。公開のビルドでは本体の節だけ */
+/** 拡張の節（ADR 0015）は「データ」の前に入れる。公開のビルドでは本体の節だけ。「このアプリについて」は最後 */
+const TAIL: readonly SettingsSectionId[] = ["data", "about"];
 export const SETTINGS_SECTIONS: SettingsSection[] = [
-  ...CORE_SECTIONS.filter((s) => s.id !== "data"),
+  ...CORE_SECTIONS.filter((s) => !TAIL.includes(s.id)),
   ...ext.settingsSections.map((s) => ({ id: s.key, title: s.title, items: s.items ?? [] })),
-  ...CORE_SECTIONS.filter((s) => s.id === "data"),
+  ...CORE_SECTIONS.filter((s) => TAIL.includes(s.id)),
 ];
 
 /** `/settings#<節>` のハッシュ → 節（知らない値・空は一般） */

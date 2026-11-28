@@ -192,4 +192,4 @@ This is a side project maintained by one person. Issues and discussions are read
 
 ## License
 
-Turnlane is released under the [MIT License](LICENSE). Copyright (c) 2026 Rootstack Inc. Bundled third-party packages are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Extensions included in the official build are licensed separately and are not part of this repository.
+Turnlane is released under the [MIT License](LICENSE). Copyright (c) 2026 Rootstack Inc. Bundled third-party packages are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Extensions included in the official build are licensed separately and are not part of this repository. The app shows the license of Turnlane and of each extension it includes, with their third-party notices, in Settings › About; `turnlane licenses` prints the same.

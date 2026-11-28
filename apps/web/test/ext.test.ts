@@ -41,7 +41,7 @@ describe("拡張なし（公開のビルド）", () => {
     expect(ext.ids).toEqual([]);
     expect(ext.timelineMarks).toEqual([]);
     expect(SETTINGS_SECTIONS.some((s) => s.id.startsWith("ext-"))).toBe(false);
-    expect(SETTINGS_SECTIONS.at(-1)?.id).toBe("data");
+    expect(SETTINGS_SECTIONS.slice(-2).map((s) => s.id)).toEqual(["data", "about"]);
     expect(sectionOfHash("#ext-test-main")).toBe("general");
     expect(ext.todayNotices).toEqual([]);
     expect(ext.sidebarItems).toEqual([]);

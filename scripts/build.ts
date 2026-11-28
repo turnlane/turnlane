@@ -19,7 +19,13 @@
  */
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { extArgs, readExtManifests, writeExtLists } from "./ext-manifest.ts";
+import {
+  extArgs,
+  noticeSets,
+  noticesSource,
+  readExtManifests,
+  writeExtLists,
+} from "./ext-manifest.ts";
 import { generateWebAssetsModule } from "./gen-web-assets.ts";
 import { codesignFailureHint, timestampArgs } from "./signing.ts";
 import { buildVersion } from "./version.ts";
@@ -156,14 +162,17 @@ export async function build(
     join(ROOT, "apps/web/dist"),
     join(buildDir, "web-assets.gen.ts"),
   );
+  // ライセンスの表記（本体と組み込んだ拡張。ADR 0015 の決定 2）
+  writeFileSync(join(buildDir, "notices.gen.ts"), noticesSource(noticeSets(manifests, ROOT)));
   writeFileSync(
     join(buildDir, "turnlaned.ts"),
     [
       "// 自動生成（scripts/build.ts）。turnlaned の単一バイナリ用エントリ",
       'import { runDaemon } from "../apps/daemon/src/bin.ts";',
       'import { extensions } from "./extensions.gen.ts";',
+      'import { notices } from "./notices.gen.ts";',
       'import { webAssets } from "./web-assets.gen.ts";',
-      "await runDaemon(process.argv.slice(2), webAssets, extensions);",
+      "await runDaemon(process.argv.slice(2), webAssets, extensions, notices);",
       "",
     ].join("\n"),
   );

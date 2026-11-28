@@ -92,6 +92,8 @@ Usage:
   turnlane onboarding [status|detect|consent [--source <id>]...|add <path>|mcp [--dry-run]|summary|restart] [--json]
                                     Import consent and start, sources found, registering the MCP server for the
                                     sources you agreed to import (mcp), progress over the last 7 days
+  turnlane licenses [--json]              Print the licenses of Turnlane and of any extension in this build,
+                                    and the notices for the third-party components they bundle
   turnlane reingest [--source <id>]       Read sources again from the start (nothing is deleted)
   turnlane rederive [--wait --since YYYY-MM-DD]
                                     Recalculate AI work, states, and waits
@@ -178,6 +180,8 @@ const USAGE_JA = `turnlane ${VERSION}
   turnlane onboarding [status|detect|consent [--source <id>]...|add <path>|mcp [--dry-run]|summary|restart] [--json]
                                     取り込みの同意と開始、見つかった取り込み元、同意した取り込み元への MCP の登録（mcp）、
                                     直近7日の進み具合
+  turnlane licenses [--json]              本体と、このビルドに入っている拡張のライセンスの全文と、同梱している
+                                    第三者の部品の表記を出す
   turnlane reingest [--source <id>]       最初から読み直す（記録は消さない）
   turnlane rederive [--wait --since YYYY-MM-DD]
                                     AI の作業・状態・待ちを再計算する
@@ -272,6 +276,7 @@ export const ARG_SPECS: Record<string, ArgSpec> = {
   },
   config: { pos: 3 },
   doctor: { flags: ["--json", "--redact"] },
+  licenses: { flags: ["--json"] },
   onboarding: { flags: ["--json", "--dry-run"], opts: ["--source"], pos: 2 },
   reingest: { opts: ["--source"] },
   rederive: { flags: ["--wait"], opts: ["--since"] },
@@ -561,6 +566,10 @@ export async function runCommand(cmd: string, args: string[], env: CliEnv = syst
     case "config": {
       const { configCommand } = await import("./commands/calendar.ts");
       return configCommand(env, pos[0], pos[1], pos[2]);
+    }
+    case "licenses": {
+      const { licensesCommand } = await import("./commands/licenses.ts");
+      return licensesCommand(env, { json: flags.has("--json") });
     }
     case "doctor": {
       const { doctorCommand } = await import("./commands/doctor.ts");

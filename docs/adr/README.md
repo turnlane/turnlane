@@ -34,5 +34,6 @@ English summaries: [README.en.md](README.en.md).
 | [0028](./0028-shown-state-off-turn.md) | 自分の番に無い「自分の番」「入力待ち」は、画面に出す状態をデーモンの 1 か所（`offTurn`）で決め、人が対応を済ませたものは「対応済み」と完了の色で出す（状態の列・集計は変えない。拡張も同じ値を読む。追記: CLI・MCP・頼んだタスクの AI の札も同じ値を読み、MCP は完了の側の状態と理由で返す。追記 2: 利用上限で止まったものも CLI・MCP が画面と同じ判定で `rate_limit` を返す） | Accepted（版は上げない: 0017） |
 | [0029](./0029-attach-images-to-an-instruction.md) | 次の指示に画像を添える（Mac の画面が落とした・貼った画像をデーモンが一時の場所に書き、パスを文字として入力欄に入れる。中身で png / jpeg / gif / webp を確かめ 10MB まで。24 時間で消す。画面のクッキーだけが呼べる。配達の経路は変えない） | Accepted |
 | [0030](./0030-official-release-with-extensions.md) | 公式の配布物は拡張を組み込んだリリースのビルドとして出し、拡張入りでも更新を確かめる（`bun run release --ext` と拡張の側の確かめ `--check-app`、リリースのビルドの印、拡張の許可の説明を Info.plist に） | Accepted（Amends 0008 の追記 5） |
+| [0031](./0031-no-build-paths-in-the-app.md) | 配布物にビルドした人のホームのパスを入れない（シェルは `--remap-path-prefix`、カレンダーヘルパはデバッグの記号を入れない。リリースはどのファイルにもホームとリポジトリの場所が無いことを確かめて止める） | Accepted |
 
 形式: Context / Decision / Consequences。決定を変えるときは既存の ADR を書き換えず、新しい ADR を追加して旧 ADR のステータスを `Superseded by NNNN` にする。決定の一部だけを補正する場合は、新しい ADR に `Amends NNNN`、旧 ADR に `Amended by NNNN` と書いて相互にリンクし、旧 ADR の残りの決定は有効のままとする。

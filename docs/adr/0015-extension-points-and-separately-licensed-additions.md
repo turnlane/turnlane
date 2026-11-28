@@ -46,3 +46,13 @@
 ## 追記（2026-11-26。ADR 0025）
 
 決定 1 のデーモンの部品に、図つきの問い（ADR 0022）を読む・答える・閉じる（`ai.asks.list`・`get`・`figure`・`answer`・`dismiss`・`subscribe`。画面の口と同じ `AskService` の関数を通す）を足した。中身は今までどおりデーモンのメモリにだけあり、本体はこれらを自分から呼ばず、どこにも接続しない（決定 3 のまま）。足しただけなので `EXT_API_VERSION` は 2 のまま（ADR 0017）。口の一覧は m2-api 28 章。
+
+## 追記（2026-11-28）: ライセンスの表記を出す口
+
+決定 2 の「アプリの『このアプリについて』と第三者の表記に両方のライセンスを書く」を次の形にした。中身は [m2-api.md](../spec/m2-api.md) 45 章と 28 章、画面は [ux-mvp.md](../spec/ux-mvp.md) 4.14。
+
+1. **拡張は `extension.json` の `notices` で自分の表記を渡す**（名前・ライセンスの文のファイル・第三者の部品の表記のファイル）。ADR 0030 の `usage` と同じく、ビルドのときに読む口で、本体は拡張の名前も文も持たない。Turnlane.app に組み込む拡張には必須にした（表記の無い拡張を公式の配布物に入れない）。
+2. **本体は表記を 1 か所から出す**: ビルドのときに本体の `LICENSE`・`THIRD_PARTY_NOTICES.md` と拡張の表記を `turnlaned` に埋め込み、`GET /api/notices` で返す。設定の「このアプリについて」（節の最後）と `turnlane licenses` はこれを出すだけ。拡張の無いビルドでは本体の分だけになる。
+3. **アプリの中にもファイルで置く**: `Contents/Resources/Notices/` に同じ文を写し、`checkBundle` が入っていることを確かめる。
+4. 第三者の部品の表記は依存から機械で起こす（`scripts/third-party-notices.ts`）。手で書かない。
+5. `DaemonExtension`・`WebExtension` の型は変えないので `EXT_API_VERSION` は 2 のまま（ADR 0017）。デスクトップアプリのメニューの「Turnlane について」（macOS の標準のパネル）はそのまま。

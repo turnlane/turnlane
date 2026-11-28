@@ -31,6 +31,7 @@ const ROUTES = [
   "routes/PlanGuideSection.tsx",
   "routes/KeyboardSection.tsx",
   "routes/LaunchSettings.tsx",
+  "routes/AboutSection.tsx",
 ];
 const code = ROUTES.map(src).join("\n");
 
@@ -78,7 +79,7 @@ const LEGACY_ITEMS: MessageKey[] = [
 ];
 
 describe("節の目録（D-083）", () => {
-  test("節は PO 決定の12個をこの順で", () => {
+  test("節は PO 決定の12個と「このアプリについて」（ADR 0015 の決定 2）をこの順で", () => {
     expect(SETTINGS_SECTIONS.map((s) => s.id)).toEqual([...SETTINGS_SECTION_IDS]);
     expect(SETTINGS_SECTIONS.map((s) => translate("ja", s.title))).toEqual([
       "一般",
@@ -93,6 +94,7 @@ describe("節の目録（D-083）", () => {
       "キーボード",
       "デスクトップアプリ",
       "データ",
+      "このアプリについて",
     ]);
     for (const s of SETTINGS_SECTIONS) expect(s.items.length).toBeGreaterThan(0);
   });
@@ -128,6 +130,7 @@ describe("節の目録（D-083）", () => {
       "ProjectsSection",
       "KeyboardSection",
       "DesktopStatusRow",
+      "AboutSection",
     ])
       expect(pane).toContain(`<${c} />`);
     expect(page).toContain("<DesktopNotificationsRow />");

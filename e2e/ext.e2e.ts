@@ -3,7 +3,8 @@
  * .build/web-ext-test にビルドする）で、拡張点が画面までつながることを確かめる。ext-none は拡張なしの dev-board と
  * 通常の apps/web/dist で、拡張の分が何も出ないことを確かめる（公開のビルドの動作が変わらないこと）。
  *
- * 1. 設定の目次に拡張の節が「データ」の前に出て、開くと拡張のルート（/api/ext/test/ping）の値を出す。検索にも出る
+ * 1. 設定の目次に拡張の節が「データ」の前に出て、開くと拡張のルート（/api/ext/test/ping）の値を出す。検索にも出る。
+ *    「このアプリについて」に本体の MIT と拡張の notices の表記（ext-none は本体だけ）
  * 2. 今日の列の先頭行の知らせ（todayNotices）: 3日ボードの今日の列とデイビューの右の一覧の先頭に1行。押すと拡張の画面
  * 3. タスクの右クリックに拡張の項目が出て、押すと拡張のルートを呼ぶ
  * 4. タスクの詳細パネルに拡張の節
@@ -87,6 +88,60 @@ async function keyList(c: Ctx, testId: string, where: string): Promise<void> {
   check(`${where}: ⌫ で外す`, (await state()) === "ac:a", await state());
 }
 
+/**
+ * 設定 › このアプリについて（ADR 0015 の決定 2）: 表記の並び（本体が先）、本体は MIT の全文と第三者の部品の件数、
+ * 拡張はその notices の文。全文は畳んであり、開くと出る
+ */
+async function aboutNotices(c: Ctx, want: string[]): Promise<void> {
+  const { page, check } = c;
+  await page.locator('[data-section="about"]').click();
+  await page
+    .locator("[data-notice]")
+    .first()
+    .waitFor({ timeout: 5000 })
+    .catch(() => {});
+  const ids = await page
+    .locator("[data-notice]")
+    .evaluateAll((xs) => xs.map((x) => x.getAttribute("data-notice")));
+  check("このアプリについて: 表記の並び", ids.join(",") === want.join(","), ids.join(","));
+  check("このアプリについて: 見出し", (await page.locator("h1").innerText()) === "About");
+  const core = page.locator('[data-notice="turnlane"]');
+  const third = core.locator('[data-part="third-party"] summary');
+  const label = (await third.count()) > 0 ? await third.innerText() : "";
+  check(
+    "本体: MIT と第三者の部品の件数",
+    (await core.innerText()).includes("MIT License") &&
+      /Third-party notices \(\d{2,}\)/.test(label),
+    label,
+  );
+  const pre = core.locator('[data-part="license"] pre');
+  check("本体: ライセンスの全文は畳んである", !(await pre.isVisible()));
+  await core.locator('[data-part="license"] summary').click();
+  check(
+    "本体: 開くと MIT の全文",
+    (await pre.isVisible()) && (await pre.innerText()).includes("Permission is hereby granted"),
+  );
+  const ext = page.locator("[data-notice][data-ext]");
+  if (want.length > 1) {
+    const text = await ext.innerText();
+    check(
+      "拡張: 名前と別のライセンスの印",
+      text.includes("Test extension") && text.includes("Extension in this build"),
+      text,
+    );
+    await ext.locator('[data-part="license"] summary').click();
+    await ext.locator('[data-part="third-party"] summary').click();
+    const all = await ext.innerText();
+    check(
+      "拡張: notices のライセンスの文と第三者の部品の表記",
+      all.includes("Test extension license") &&
+        all.includes("example-package") &&
+        all.includes("Third-party notices (1)"),
+      all,
+    );
+  } else check("拡張の表記が無い", (await ext.count()) === 0);
+}
+
 async function runWith(c: Ctx): Promise<void> {
   const { page, check } = c;
 
@@ -97,10 +152,16 @@ async function runWith(c: Ctx): Promise<void> {
     .locator('[data-testid="settings-nav"] [data-section]')
     .evaluateAll((xs) => xs.map((x) => x.getAttribute("data-section")));
   check(
-    "設定の目次: 拡張の節がデータの前",
-    sections.at(-2) === "ext-test-main" && sections.at(-1) === "data",
+    "設定の目次: 拡張の節がデータの前（最後は「このアプリについて」）",
+    sections.at(-3) === "ext-test-main" &&
+      sections.at(-2) === "data" &&
+      sections.at(-1) === "about",
     sections.join(","),
   );
+  // このアプリについて: 本体の MIT と、拡張の notices（ライセンスの文と第三者の部品の表記）
+  await aboutNotices(c, ["turnlane", "test"]);
+  await nav(c, "/settings");
+  await page.waitForSelector('[data-testid="settings-nav"]');
   await page.locator('[data-section="ext-test-main"]').click();
   const ping = page.getByTestId("ext-test-ping");
   await page.waitForFunction(
@@ -494,9 +555,13 @@ async function runWithout(c: Ctx): Promise<void> {
     .evaluateAll((xs) => xs.map((x) => x.getAttribute("data-section")));
   check(
     "設定の目次は本体の節だけ",
-    !sections.some((s) => s?.startsWith("ext-")) && sections.at(-1) === "data",
+    !sections.some((s) => s?.startsWith("ext-")) &&
+      sections.at(-2) === "data" &&
+      sections.at(-1) === "about",
     sections.join(","),
   );
+  // このアプリについて: 本体の分だけ（拡張の分は出ない）
+  await aboutNotices(c, ["turnlane"]);
   await nav(c, "/board");
   await page.waitForSelector('[data-kind="task"]');
   await page.waitForTimeout(400);

@@ -19,7 +19,10 @@ APP="$OUT/TurnlaneCalendarHelper.app"
 IDENTITY="${TURNLANE_CODESIGN_IDENTITY:--}"
 
 cd "$HERE"
-swift build -c release --arch arm64 >&2
+# 実行ファイルにビルドした人の場所（ソースとオブジェクトの絶対パス）を入れない（ADR 0031）。リンカの -S でデバッグの
+# 記号を入れず、-file-prefix-map で #filePath などのソースの場所を相対にする
+swift build -c release --arch arm64 \
+  -Xswiftc -file-prefix-map -Xswiftc "${HERE}=." -Xlinker -S >&2
 BIN_DIR="$(swift build -c release --arch arm64 --show-bin-path)"
 
 rm -rf "$APP"

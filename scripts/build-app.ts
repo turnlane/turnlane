@@ -10,6 +10,8 @@
  *     Library/LoginItems/TurnlaneCalendarHelper.app    native/calendar-helper（dev.turnlane.calendar-helper）
  *     Library/LaunchAgents/dev.turnlane.daemon.plist           SMAppService.agent で登録（BundleProgram は相対）
  *     Library/LaunchAgents/dev.turnlane.calendar-helper.plist
+ *     Resources/Notices/LICENSE, THIRD_PARTY_NOTICES.md 本体のライセンスと第三者の部品の表記（ADR 0015 の決定 2）
+ *     Resources/Notices/ext-<id>/LICENSE[, THIRD_PARTY_NOTICES.md]  組み込んだ拡張の表記（extension.json の notices）
  *     Info.plist                                       用途の説明・LSMinimumSystemVersion 14.0・TurnlaneBuild
  *
  * - --ext は scripts/build.ts と同じ（ADR 0015。汎用の口。指定が無ければ拡張の無いビルド）。拡張の extension.json の
@@ -25,9 +27,11 @@
  * - --zip: Turnlane-<版>.zip（ditto -c -k --keepParent。公証したときは staple 後の .app から）と latest.json（M6-12 の更新確認の形。url は --download-url）
  * - --debug-webview: お試し版だけ。Safari の開発メニューから Turnlane のウインドウ（起動ページ・SPA）の Web Inspector を
  *   開けるようにする（シェルの cargo feature `inspector` = tauri/devtools）。既定のビルドには入らない
- * 最後に checkBundle（形・版・署名）で確かめ、失敗したら out には置かない
+ * 最後に checkBundle（形・版・署名。リリースのビルドはビルドした人のホームのパスが無いことも。ADR 0031）で確かめ、
+ * 失敗したら out には置かない
  */
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -36,11 +40,12 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { bundleAgentPlist } from "../apps/daemon/src/launchd/plist.ts";
 import { parseLatest } from "../packages/core/src/update.ts";
 import { build, codesignIdentity, signCommand } from "./build.ts";
-import { extArgs, mergeUsage } from "./ext-manifest.ts";
+import { buildPathNeedles, buildPathProblems, type Needle } from "./build-paths.ts";
+import { type ExtManifest, extArgs, mergeUsage } from "./ext-manifest.ts";
 import {
   codesignFailureHint,
   describeSpctl,
@@ -77,6 +82,43 @@ export const AGENTS = [
     processType: "Interactive" as const,
   },
 ] as const;
+
+/** ライセンスの表記の置き場（Turnlane.app の中。ADR 0015 の決定 2） */
+export const NOTICES_DIR = "Contents/Resources/Notices";
+export const CORE_NOTICE_FILES = ["LICENSE", "THIRD_PARTY_NOTICES.md"] as const;
+
+/** アプリに写す表記（写し先の相対パス → 元のファイル）。Turnlane.app に組み込む拡張は notices が要る */
+export function noticeCopies(
+  ms: readonly ExtManifest[],
+  root: string,
+): { rel: string; from: string }[] {
+  const out = CORE_NOTICE_FILES.map((f) => ({ rel: `${NOTICES_DIR}/${f}`, from: join(root, f) }));
+  for (const m of ms) {
+    if (!m.notices)
+      throw new Error(
+        `extension ${m.id}: extension.json has no notices (its license is shown in the app; ADR 0015)`,
+      );
+    out.push({ rel: `${NOTICES_DIR}/ext-${m.id}/LICENSE`, from: m.notices.license });
+    if (m.notices.thirdParty)
+      out.push({
+        rel: `${NOTICES_DIR}/ext-${m.id}/THIRD_PARTY_NOTICES.md`,
+        from: m.notices.thirdParty,
+      });
+  }
+  return out;
+}
+
+/** 表記のファイルが入っているか（本体の 2 つと、Info.plist の TurnlaneExtensions の拡張ごとの LICENSE） */
+export function noticeProblems(app: string, extensions: readonly string[]): string[] {
+  const problems: string[] = [];
+  const nonEmpty = (rel: string) => {
+    const f = join(app, rel);
+    if (!existsSync(f) || readFileSync(f, "utf8").trim() === "") problems.push(`missing: ${rel}`);
+  };
+  for (const f of CORE_NOTICE_FILES) nonEmpty(`${NOTICES_DIR}/${f}`);
+  for (const id of extensions) nonEmpty(`${NOTICES_DIR}/ext-${id}/LICENSE`);
+  return problems;
+}
 
 export const USAGE: Record<string, string> = {
   NSCalendarsFullAccessUsageDescription:
@@ -221,6 +263,8 @@ export function checkBundle(
     distribution?: boolean;
     /** 拡張の許可の説明（Info.plist に入っていること） */
     usage?: Record<string, string>;
+    /** どのファイルにも入っていてはいけない文字列（ビルドした人のホームなど。scripts/build-paths.ts、ADR 0031） */
+    buildPaths?: readonly Needle[];
   } = {},
 ): string[] {
   const problems: string[] = [];
@@ -264,6 +308,9 @@ export function checkBundle(
       "CFBundleShortVersionString",
     );
     const b = plistGet(info, "TurnlaneBuild");
+    // ライセンスの表記（本体と、組み込んだ拡張）
+    const exts = (plistGet(info, EXTENSIONS_KEY) ?? "").split(",").filter(Boolean);
+    problems.push(...noticeProblems(app, exts));
     if (o.version && v !== o.version) problems.push(`app version ${v} != ${o.version}`);
     if (o.version && helperV !== o.version)
       problems.push(`helper version ${helperV} != ${o.version}`);
@@ -280,6 +327,7 @@ export function checkBundle(
       }
     }
   }
+  if (o.buildPaths) problems.push(...buildPathProblems(app, o.buildPaths));
   if (o.signature) {
     const p = Bun.spawnSync(["codesign", "--verify", "--strict", "--deep", app], {
       stdout: "pipe",
@@ -499,6 +547,8 @@ export async function buildApp(o: {
     });
     // 拡張の許可の説明（本体の説明は上書きさせない）
     const extUsage = mergeUsage(b.manifests, Object.keys(USAGE));
+    // ライセンスの表記の写し（拡張に notices が無ければここで止める）
+    const notices = noticeCopies(b.manifests, ROOT);
     if (b.version !== buildId) throw new Error(`version mismatch: ${b.version} != ${buildId}`);
     // 2. カレンダーヘルパ（版を書き込んで署名）
     const env = { TURNLANE_CODESIGN_IDENTITY: identity };
@@ -527,6 +577,11 @@ export async function buildApp(o: {
         join(app, "Contents/Library/LaunchAgents", `${a.label}.plist`),
         bundleAgentPlist({ ...a, associatedBundleId: APP_BUNDLE_ID }),
       );
+    // ライセンスの表記（ADR 0015 の決定 2。設定の「このアプリについて」と同じ文をファイルでも同梱する）
+    for (const c of notices) {
+      mkdirSync(dirname(join(app, c.rel)), { recursive: true });
+      copyFileSync(c.from, join(app, c.rel));
+    }
     const info = join(app, "Contents/Info.plist");
     plistSet(info, "TurnlaneBuild", buildId);
     // 組み込んだ拡張（公開のビルドは空）。release --from-app が拡張の無いビルドかを確かめる
@@ -550,8 +605,13 @@ export async function buildApp(o: {
       runVersion: true,
       distribution,
       usage: extUsage,
+      // リリースのビルドは、ビルドした人のホーム・リポジトリの場所が入っていれば止める（ADR 0031）
+      ...(o.release ? { buildPaths: buildPathNeedles() } : {}),
     });
     if (problems.length > 0) throw new Error(`bundle check failed:\n- ${problems.join("\n- ")}`);
+    if (!o.release)
+      for (const p of buildPathProblems(app, buildPathNeedles()))
+        console.error(`warning: ${p} (a release build stops here)`);
 
     // 5b. 公証と staple（Developer ID かつ TURNLANE_NOTARY_PROFILE があるとき。zip を送り、.app に staple）
     let notarized: { id: string } | null = null;

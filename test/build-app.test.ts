@@ -11,10 +11,14 @@ import {
   APP_BUNDLE_ID,
   APP_REQUIRED_ENTITLEMENTS,
   appSignCommand,
+  CORE_NOTICE_FILES,
   checkBundle,
   HELPER_APP,
   latestJson,
+  NOTICES_DIR,
+  noticeCopies,
 } from "../scripts/build-app.ts";
+import { readExtManifest } from "../scripts/ext-manifest.ts";
 import { buildVersion, productVersion } from "../scripts/version.ts";
 
 let dir: string;
@@ -28,7 +32,9 @@ const plist = (entries: Record<string, string>) =>
     .join("")}</dict></plist>
 `;
 
-function makeBundle(o: { appVersion?: string; helperVersion?: string; skip?: string } = {}) {
+function makeBundle(
+  o: { appVersion?: string; helperVersion?: string; skip?: string; extensions?: string } = {},
+) {
   rmSync(app, { recursive: true, force: true });
   const files = [
     "Contents/MacOS/turnlane",
@@ -41,6 +47,19 @@ function makeBundle(o: { appVersion?: string; helperVersion?: string; skip?: str
     mkdirSync(join(app, f, ".."), { recursive: true });
     writeFileSync(join(app, f), "");
   }
+  // ライセンスの表記（本体と、TurnlaneExtensions の拡張ごと）
+  const notices = [
+    ...CORE_NOTICE_FILES.map((f) => `${NOTICES_DIR}/${f}`),
+    ...(o.extensions ?? "")
+      .split(",")
+      .filter(Boolean)
+      .map((id) => `${NOTICES_DIR}/ext-${id}/LICENSE`),
+  ];
+  for (const f of notices) {
+    if (f === o.skip) continue;
+    mkdirSync(join(app, f, ".."), { recursive: true });
+    writeFileSync(join(app, f), "text\n");
+  }
   writeFileSync(
     join(app, "Contents/Info.plist"),
     plist({
@@ -50,6 +69,7 @@ function makeBundle(o: { appVersion?: string; helperVersion?: string; skip?: str
       TurnlaneBuild: "0.7.0+abc",
       NSCalendarsFullAccessUsageDescription: "x",
       NSAppleEventsUsageDescription: "x",
+      ...(o.extensions !== undefined ? { TurnlaneExtensions: o.extensions } : {}),
     }),
   );
   writeFileSync(
@@ -83,6 +103,54 @@ describe("バンドルの検査", () => {
     expect(p.some((x) => x.startsWith("helper version 0.6.0"))).toBe(true);
     // デーモンの LaunchAgent の BundleProgram の先が無い
     expect(p.some((x) => x.includes("dev.turnlane.daemon.plist: BundleProgram"))).toBe(true);
+  });
+
+  test("buildPaths を渡すと、その文字列の入ったファイルを挙げる（ADR 0031）", () => {
+    makeBundle();
+    const fake = join(dir, "fake-home-for-build-paths");
+    writeFileSync(join(app, "Contents/Helpers/turnlane"), `panic at ${fake}/src/x.rs`);
+    const needles = [{ label: "the home folder", value: fake }];
+    const p = checkBundle(app, { version: "0.7.0", build: "0.7.0+abc", buildPaths: needles });
+    expect(p).toEqual(["build path in Contents/Helpers/turnlane: the home folder (1 time)"]);
+    // 渡さなければ見ない（リリースのビルドだけが渡す）
+    expect(checkBundle(app, { version: "0.7.0", build: "0.7.0+abc" })).toEqual([]);
+  });
+
+  test("ライセンスの表記: 本体の LICENSE・THIRD_PARTY_NOTICES.md と、組み込んだ拡張の LICENSE が入っていること", () => {
+    makeBundle({ extensions: "test" });
+    expect(checkBundle(app, { version: "0.7.0", build: "0.7.0+abc" })).toEqual([]);
+    makeBundle({ skip: `${NOTICES_DIR}/THIRD_PARTY_NOTICES.md` });
+    expect(checkBundle(app, { version: "0.7.0", build: "0.7.0+abc" })).toEqual([
+      `missing: ${NOTICES_DIR}/THIRD_PARTY_NOTICES.md`,
+    ]);
+    makeBundle({ extensions: "test", skip: `${NOTICES_DIR}/ext-test/LICENSE` });
+    expect(checkBundle(app, { version: "0.7.0", build: "0.7.0+abc" })).toEqual([
+      `missing: ${NOTICES_DIR}/ext-test/LICENSE`,
+    ]);
+    // 空のファイルは入っていないのと同じ
+    makeBundle();
+    writeFileSync(join(app, NOTICES_DIR, "LICENSE"), "  \n");
+    expect(checkBundle(app, { version: "0.7.0", build: "0.7.0+abc" })).toEqual([
+      `missing: ${NOTICES_DIR}/LICENSE`,
+    ]);
+  });
+
+  test("ライセンスの表記の写し: 本体の 2 つと拡張の notices。notices の無い拡張は組み立てない", () => {
+    const root = join(import.meta.dir, "..");
+    const m = readExtManifest(join(import.meta.dir, "ext-fixture"));
+    expect(noticeCopies([], root).map((c) => c.rel)).toEqual([
+      `${NOTICES_DIR}/LICENSE`,
+      `${NOTICES_DIR}/THIRD_PARTY_NOTICES.md`,
+    ]);
+    const copies = noticeCopies([m], root);
+    expect(copies.slice(2)).toEqual([
+      { rel: `${NOTICES_DIR}/ext-test/LICENSE`, from: join(m.dir, "LICENSE.txt") },
+      {
+        rel: `${NOTICES_DIR}/ext-test/THIRD_PARTY_NOTICES.md`,
+        from: join(m.dir, "THIRD_PARTY_NOTICES.md"),
+      },
+    ]);
+    expect(() => noticeCopies([{ ...m, notices: null }], root)).toThrow(/no notices/);
   });
 
   test("外側の署名は --deep を使わず、識別子を固定する", () => {
