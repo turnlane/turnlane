@@ -76,7 +76,10 @@ async function calendarHide(t: Ctx) {
     .filter((e) => e.calendarId === calId)
     .map((e) => e.title)
     .filter((x): x is string => !!x);
-  // デイビューの上部バーの「Calendars ▾」→ ポップオーバーのチェックを外す
+  // デイビューの上部バーの「Calendars ▾」→ ポップオーバーのチェックを外す。
+  // 「Calendars」の文字は上部バーが入りきる幅でだけ出る（D-193 B-1。2 段目でアイコンだけになり、名前は title と aria-label へ）。
+  // 「空き時間」（ux-mvp 4.25）が加わって 1440px の英語では省かれるので、省かない幅で見る
+  await page.setViewportSize({ width: 1680, height: 900 });
   await page.goto(board.url.replace(/next=[^&]*/, "next=%2Fday"));
   const btn = page.getByTestId("calendars-button");
   await btn.waitFor({ timeout: 15000 });

@@ -131,12 +131,19 @@ async function run(t: Ctx) {
     "1 view: the panel follows the selection (a task opens the task panel)",
     (await openPanel(page)) === "task-panel",
   );
-  const count = await page.getByTestId("count-needs_input").innerText();
+  // 件数の括弧の中は上部バーが入りきる幅でだけ出る（D-193 B-1。入らなければ 2 段目で省いてツールチップへ）。
+  // 「空き時間」（ux-mvp 4.25）が加わって 1440px ではフォント次第で省かれるので、省かない幅で見る
+  await page.setViewportSize({ width: 1680, height: 900 });
+  const needs = page.getByTestId("count-needs_input");
+  await needs.waitFor({ timeout: 5000 });
+  const count = await needs.innerText();
   t.check(
     "1 view: the top bar shows the counts with words",
     /\d/.test(count) && /Blocked on you|ブロック中/.test(count),
     count,
   );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(300);
   // 凡例
   await page.getByTestId("legend-button").click();
   t.check("1 view: the legend opens", await page.getByTestId("legend").isVisible());
