@@ -155,6 +155,33 @@ describe("claudeTranscriptRange", () => {
     ]);
   });
 
+  test("Agent SDK の上のアプリの入力で本文が text のブロックの配列（Orca）も、文字列と同じく人の指示", () => {
+    const app = (content: unknown, entrypoint = "orca") => ({
+      type: "user",
+      timestamp: at(),
+      entrypoint,
+      promptSource: "sdk",
+      message: { role: "user", content },
+    });
+    const p = write([
+      app([{ type: "text", text: "(block prompt)" }]),
+      assistant([txt("(r1)")]),
+      app([{ type: "image" }, { type: "text", text: "(with image)" }]),
+      assistant([txt("(r2)")]),
+      app([{ type: "tool_result", tool_use_id: "x" }]),
+      assistant([txt("(r3)")]),
+      app([{ type: "text", text: "(program input)" }], "sdk-ts"),
+      assistant([txt("(r4)")]),
+    ]);
+    expect(brief(read(p, { limit: 50 }).entries)).toEqual([
+      "user | (block prompt)",
+      "assistant | (r1)",
+      "user | (with image)",
+      // ツールの結果・sdk-* の入力は指示にも区切りにもしない
+      "assistant | (r2)\n\n(r3)\n\n(r4)",
+    ]);
+  });
+
   test("ツールだけのターン: 文の無い AI の項目（text が null、ツールの名前だけ）", () => {
     const p = write([
       human("(go)"),

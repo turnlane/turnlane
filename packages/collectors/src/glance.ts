@@ -8,6 +8,7 @@
  * - ファイルの読み取りは io（withRootJail が差し替える）を通す。認証ファイルの名前は開かない
  */
 import { io, isForbiddenFile } from "./io.ts";
+import { claudePromptOrigin } from "./prompt-origin.ts";
 import { promptText } from "./prompt-traits.ts";
 
 /** 1 行の上限。超えたら読まない（大きな tool_result・画像の行） */
@@ -146,11 +147,14 @@ export function claudeLastText(rec: unknown): string | null {
   return last;
 }
 
-/** 人の指示の user レコードの本文（origin.kind が human で isMeta でないもの） */
+/**
+ * 人の指示の user レコードの本文（origin.kind が human か Agent SDK の上のアプリの人の入力で、isMeta でないもの。
+ * prompt-origin.ts）
+ */
 export function claudeUserText(rec: unknown): string | null {
   const r = (rec ?? {}) as Rec;
   if (r.type !== "user" || r.isMeta === true) return null;
-  if ((r.origin as Rec | undefined)?.kind !== "human") return null;
+  if (claudePromptOrigin(r) !== "human") return null;
   return promptText((r.message as Rec | undefined)?.content) ?? null;
 }
 

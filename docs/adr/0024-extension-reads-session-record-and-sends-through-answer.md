@@ -16,7 +16,7 @@
 1. **記録を範囲で読む部品を足す**: `ExtDeps.ai.transcript(workItemId, { before?, after?, limit? })`。
    - 読むセッションは最後の返答と同じ（AI 項目の最後のターンのセッション。`sessionOf`）。カーソルにはセッションが入っていて、同じ AI 項目のセッションならそれを読み続ける。
    - 返すのは人の指示と AI の文の項目を古い順に。各項目に位置（カーソル。中身の形に頼らない文字列）・役割（`user` / `assistant`）・文・時刻・使ったツールの名前の一覧（40 個まで。数は `toolCount`）。thinking・ツールの引数と結果は返さない。`limit` は 1〜50（既定 20）。`before` も `after` も無ければ末尾から。続きの印は `hasBefore`・`hasAfter`。
-   - 人の指示の見分けはパーサのターンの始まりと同じ: `origin.kind` が human で isMeta でない user レコードと、Agent SDK の上のアプリの入力（origin が無く `promptSource` が sdk、本文が文字列。entrypoint が `sdk-*` のものは除く）。task-notification・自動圧縮の要約（`isCompactSummary`）・メタ・中断の印・ツールの結果は指示にしない。サブエージェント（`isSidechain`）は見ない。
+   - 人の指示の見分けはパーサのターンの始まりと同じ: `origin.kind` が human で isMeta でない user レコードと、Agent SDK の上のアプリの入力（origin が無く `promptSource` が sdk、本文が文字列か `text` のブロックの配列。entrypoint が `sdk-*` のものは除く。規則は `prompt-origin.ts`）。task-notification・自動圧縮の要約（`isCompactSummary`）・メタ・中断の印・ツールの結果は指示にしない。サブエージェント（`isSidechain`）は見ない。
    - AI の項目のまとめ方: 文の後に続くツールだけの呼び出しは同じ項目にまとめ、ツールの後に文が来たら新しい項目にする（文だけが続くときは最後の返答と同じく改行 2 つでつなぐ）。人の指示・task-notification・中断の印で区切る。
    - 状態は最後の返答と同じ言葉に、`unsupported`（範囲で読めない取り込み元）と `bad_cursor`（位置がこの AI 項目の記録の行の始まりでない）を足す。設定「行に中身を出す」（`turn.show_detail`）がオフなら記録を読まない（`off`）。
    - 伏せ字は最後の返答と同じ規則（ADR 0005 の 2026-10-16 の追記）を、切る前に通す。

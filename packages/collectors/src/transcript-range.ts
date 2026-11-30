@@ -5,7 +5,8 @@
  * - ここの関数は本文を返す。呼び出し元（デーモン）は戻り値を応答にだけ入れ、DB・ログ・SSE・MCP・通知・エクスポートに
  *   渡さない。伏せ字と長さの上限は呼び出し元（core の transcriptEntryOf）で通す
  * - 人の指示はパーサのターンの始まりと同じ規則: `origin.kind` が human で isMeta でない user レコードと、Agent SDK の上の
- *   アプリの入力（origin が無く promptSource が sdk、本文が文字列。entrypoint が sdk-* のものは除く。D-360）。
+ *   アプリの入力（origin が無く promptSource が sdk、本文が文字列か text のブロックの配列。entrypoint が sdk-* のものは
+ *   除く。D-360。規則は prompt-origin.ts）。
  *   task-notification・自動圧縮の要約（isCompactSummary）・メタの user・中断の印・ツールの結果は指示にしない
  * - AI の項目: assistant レコードの text ブロック（thinking は出さない）と tool_use の名前（引数と結果は出さない）。文の後に
  *   続くツールだけの呼び出しは同じ項目にまとめ、ツールの後に文が来たら新しい項目にする（文だけが続くときは改行 2 つで
@@ -14,6 +15,7 @@
  * - ファイルの読み取りは io（withRootJail が差し替える）を通す。認証ファイルの名前は開かない
  */
 import { io, isForbiddenFile } from "./io.ts";
+import { claudePromptOrigin, isInterruptMarker } from "./prompt-origin.ts";
 import { promptText } from "./prompt-traits.ts";
 
 /** 1 回の要求で読むバイト数の上限（画像の行が並ぶ記録でも読み終わるように。超えたら続きありとして返す） */
@@ -90,18 +92,8 @@ function group(lines: readonly Line[]): RawTranscriptEntry[] {
     if (r.type === "user") {
       if (r.isMeta === true || r.isCompactSummary === true) continue;
       const content = rec(r.message).content;
-      const first = Array.isArray(content)
-        ? rec(content.find((c) => rec(c).type === "text")).text
-        : content;
-      const interrupt = typeof first === "string" && first.startsWith("[Request interrupted");
-      const origin =
-        str(rec(r.origin).kind) ??
-        (r.promptSource === "sdk" &&
-        typeof content === "string" &&
-        !interrupt &&
-        !(ep ?? entrypoint ?? "").startsWith("sdk-")
-          ? "human"
-          : undefined);
+      const interrupt = isInterruptMarker(r);
+      const origin = claudePromptOrigin(r, entrypoint);
       if (origin === "human" && !interrupt) {
         close();
         const t = promptText(content)?.trim();

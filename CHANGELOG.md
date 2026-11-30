@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Sessions started from apps that send prompts as content blocks (such as Orca) now appear in the AI lane, with their instruction as the subject. Existing sessions are re-read after the update.
 - A Claude Code turn that hit an API error (such as an authentication error) and then carried on after `/login` to a normal end no longer stays "Error · Stopped" for an hour. A turn is now an error only if it ends on the error; if it errors again later it is still an error, and while it is still going it shows as running. Usage-limit waits are unchanged. Existing sessions are re-read after the update.
 - "Mark done" now clears an error: marking the card done, or completing or dismissing its "Resume" task, removes the error status and closes the "Resume" task. The card comes back when a new turn starts. A running session or one waiting for your permission is still shown.
 - A next instruction starting with `/` (a Claude Code command or skill) or `!` (a shell command) is now confirmed as sent. The check after sending did not count these as a new instruction and reported "couldn't confirm".

@@ -630,18 +630,158 @@ describe("claude_code: Agent SDK の上のアプリ（T3 Code など。D-360）"
     expect(r.s).toMatchObject({ hasHumanInput: true, noise: false });
   });
 
-  test("本文が配列のもの・isMeta・isSidechain・中断の印は promptSource sdk でもターンにしない", async () => {
+  test("ツールの結果・text の無い配列・isMeta・isSidechain・中断の印は promptSource sdk でもターンにしない", async () => {
     for (const prompt of [
-      { ...T3, message: { role: "user", content: [{ type: "text", text: "(prompt)" }] } },
+      {
+        ...T3,
+        message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tu1" }] },
+      },
+      {
+        ...T3,
+        message: {
+          role: "user",
+          content: [
+            { type: "text", text: "(prompt)" },
+            { type: "tool_result", tool_use_id: "tu1" },
+          ],
+        },
+      },
+      { ...T3, message: { role: "user", content: [{ type: "image" }] } },
+      { ...T3, message: { role: "user", content: [] } },
       { ...T3, isMeta: true },
       { ...T3, isSidechain: true },
       { ...T3, message: { role: "user", content: "[Request interrupted by user]" } },
+      {
+        ...T3,
+        message: {
+          role: "user",
+          content: [{ type: "text", text: "[Request interrupted by user]" }],
+        },
+      },
     ]) {
       const r = await read(write([{ entrypoint: "t3-code", prompt }]));
       expect(r.t).toEqual([]);
       expect(r.s?.noise).toBe(true);
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  /** Orca の形: origin 無し・promptSource sdk・本文が text のブロックの配列 */
+  const ORCA = (content: object[]) => ({
+    promptSource: "sdk",
+    userType: "external",
+    message: { role: "user", content },
+  });
+  const STRING = (text: string) => ({ ...T3, message: { role: "user", content: text } });
+  const readOne = (d: string) => {
+    const path = join(d, "projects", "-fixture-repo-f", `${SID}.jsonl`);
+    const stream = { key: "x", kind: "jsonl" as const, path, priority: "recent" as const };
+    const ctx = fixtureCtx({ privacy: { storeTitles: true, storeDetails: true } });
+    const r = readTranscript(CLAUDE_CODE, 9, stream, null, ctx);
+    const carry = r.next.carry as { promptAt?: number; human: boolean };
+    const t = turns(r.events).map((x) => [x.status, x.initiator, x.instruction ?? null]);
+    const s = r.events.find((e) => e.kind === "session_seen");
+    return { t, promptAt: carry.promptAt, human: carry.human, s };
+  };
+
+  test("Orca の形（本文が text のブロックの配列）は人のターン。件名・promptAt・ノイズが文字列の形と同じ", () => {
+    const text = "Fix the flaky fixture test\n\nDetails follow.";
+    const str = readOne(write([{ entrypoint: "t3-code", prompt: STRING(text) }]));
+    rmSync(dir, { recursive: true, force: true });
+    const arr = readOne(write([{ entrypoint: "t3-code", prompt: ORCA([{ type: "text", text }]) }]));
+    expect(arr.t).toEqual([["completed", "human", "Fix the flaky fixture test"]]);
+    expect(arr.t).toEqual(str.t);
+    expect(arr.promptAt).toBe(0);
+    expect(arr.promptAt).toBe(str.promptAt);
+    expect(arr.s).toMatchObject({ hasHumanInput: true, noise: false });
+    rmSync(dir, { recursive: true, force: true });
+    // entrypoint が orca でも同じ（entrypoint の値は見ず、sdk-* でないことだけを見る）
+    const orca = readOne(write([{ entrypoint: "orca", prompt: ORCA([{ type: "text", text }]) }]));
+    expect(orca.t).toEqual(str.t);
+    expect(orca.s).toMatchObject({ entrypoint: "orca", hasHumanInput: true, noise: false });
+  });
+
+  test("Orca の形に画像のブロックが混ざっても人のターン。件名は text のブロックから", () => {
+    const r = readOne(
+      write([
+        {
+          entrypoint: "orca",
+          prompt: ORCA([
+            { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } },
+            { type: "text", text: "Match the layout in the screenshot" },
+          ]),
+        },
+      ]),
+    );
+    expect(r.t).toEqual([["completed", "human", "Match the layout in the screenshot"]]);
+    expect(r.human).toBe(true);
+  });
+
+  test("Orca の形でも entrypoint が sdk-* のものはターンにしない（D-342）", async () => {
+    const r = await read(
+      write([{ entrypoint: "sdk-ts", prompt: ORCA([{ type: "text", text: "(program input)" }]) }]),
+    );
+    expect(r.t).toEqual([]);
+    expect(r.s).toMatchObject({ hasHumanInput: false, noise: true });
+  });
+
+  test("Orca の形の 2 つの指示とツールの結果: 指示ごとにターン、ツールの結果はターンを分けない", async () => {
+    dir = mkdtempSync(join(tmpdir(), "turnlane-app-"));
+    const p = join(dir, "projects", "-fixture-repo-f");
+    mkdirSync(p, { recursive: true });
+    const common = {
+      sessionId: SID,
+      isSidechain: false,
+      cwd: "/fixture/repo-f",
+      entrypoint: "orca",
+    };
+    const rows = [
+      {
+        ...common,
+        type: "user",
+        timestamp: "2026-11-13T01:00:00.000Z",
+        uuid: "u1",
+        promptId: "p1",
+        ...ORCA([{ type: "text", text: "(first)" }]),
+      },
+      {
+        ...common,
+        type: "assistant",
+        timestamp: "2026-11-13T01:00:10.000Z",
+        message: {
+          id: "m1",
+          stop_reason: "tool_use",
+          content: [{ type: "tool_use", id: "tu1", name: "Edit" }],
+        },
+      },
+      {
+        ...common,
+        type: "user",
+        timestamp: "2026-11-13T01:00:20.000Z",
+        uuid: "u2",
+        message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tu1" }] },
+      },
+      {
+        ...common,
+        type: "assistant",
+        timestamp: "2026-11-13T01:00:30.000Z",
+        message: { id: "m2", stop_reason: "end_turn", content: [{ type: "text", text: "ok" }] },
+      },
+      {
+        ...common,
+        type: "user",
+        timestamp: "2026-11-13T01:01:00.000Z",
+        uuid: "u3",
+        promptId: "p2",
+        ...ORCA([{ type: "text", text: "(second)" }]),
+      },
+    ];
+    writeFileSync(join(p, `${SID}.jsonl`), `${rows.map((x) => JSON.stringify(x)).join("\n")}\n`);
+    const r = await read(dir);
+    expect(r.t.map((x) => [x.turnKey, x.status, x.editedFiles])).toEqual([
+      ["p1", "completed", 1],
+      ["p2", "running", 0],
+    ]);
   });
 });
 

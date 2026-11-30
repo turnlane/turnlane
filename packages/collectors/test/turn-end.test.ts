@@ -2,7 +2,9 @@
  * 次の指示を送ってよいか（ADR 0019 の Decision 11）: 記録の末尾がターンの終わりか、と最後の人の指示の目印。合成のダミー
  */
 import { describe, expect, test } from "bun:test";
+import { claudeUserText } from "../src/glance.ts";
 import { claudeLastReply, claudeTurnEnd, codexTurnEnd, lastPromptMark } from "../src/last-reply.ts";
+import { promptSubject } from "../src/prompt-traits.ts";
 
 const newestFirst = (rs: object[]) => [...rs].reverse();
 const human = (uuid: string) => ({
@@ -251,5 +253,74 @@ describe("自動圧縮の要約（isCompactSummary）は指示ではない", () 
 
   test("claudeLastReply は圧縮の後も最後の返答を返す", () => {
     expect(claudeLastReply(newestFirst(compacted))).toBe("(final reply)");
+  });
+});
+
+describe("Agent SDK の上のアプリの人の入力（D-360）: 本文が文字列（T3 Code）でも配列（Orca）でも同じ", () => {
+  const TEXT = "Rename the fixture helper\n\nKeep the old name as an alias.";
+  /** origin 無し・promptSource sdk の人の入力。content は文字列か text のブロックの配列 */
+  const appPrompt = (uuid: string, content: unknown, entrypoint = "orca") => ({
+    type: "user",
+    uuid,
+    entrypoint,
+    promptSource: "sdk",
+    message: { role: "user", content },
+  });
+  const shapes = [
+    ["文字列（T3 Code）", TEXT],
+    ["text のブロックの配列（Orca）", [{ type: "text", text: TEXT }]],
+    ["画像のブロックが混ざった配列", [{ type: "image" }, { type: "text", text: TEXT }]],
+  ] as const;
+  const earlier = [
+    human("u0"),
+    {
+      type: "assistant",
+      message: { stop_reason: "end_turn", content: [{ type: "text", text: "(previous reply)" }] },
+    },
+    turnDuration,
+  ];
+
+  test.each(shapes)("%s: 件名・動作中・最後の返答・指示の目印", (_name, content) => {
+    const p = appPrompt("u1", content);
+    // 件名（表示の瞬間に読む 1 行目）
+    expect(promptSubject(claudeUserText(p))).toBe("Rename the fixture helper");
+    // 指示の直後は動作中。前のターンの返答は出さない
+    expect(claudeTurnEnd(newestFirst([...earlier, p]))).toBe("running");
+    expect(claudeLastReply(newestFirst([...earlier, p]))).toBeNull();
+    expect(lastPromptMark("claude_code", newestFirst([...earlier, p]))).toBe("u1");
+    // 返答が来て終われば、その返答だけ
+    const done = [...earlier, p, assistant("end_turn", [{ type: "text", text: "(reply)" }])];
+    expect(claudeTurnEnd(newestFirst(done))).toBe("ended");
+    expect(claudeLastReply(newestFirst(done))).toBe("(reply)");
+  });
+
+  test.each(shapes)("%s: entrypoint が sdk-* なら人の指示にしない（D-342）", (_name, content) => {
+    const p = appPrompt("u1", content, "sdk-ts");
+    expect(claudeUserText(p)).toBeNull();
+    expect(lastPromptMark("claude_code", newestFirst([...earlier, p]))).toBe("u0");
+  });
+
+  test("ツールの結果・中断の印・isMeta は配列でも人の指示にしない", () => {
+    for (const p of [
+      appPrompt("u1", [{ type: "tool_result", tool_use_id: "x" }]),
+      appPrompt("u1", [
+        { type: "text", text: "(t)" },
+        { type: "tool_result", tool_use_id: "x" },
+      ]),
+      appPrompt("u1", [{ type: "text", text: "[Request interrupted by user]" }]),
+      { ...appPrompt("u1", [{ type: "text", text: "(meta)" }]), isMeta: true },
+    ]) {
+      expect(claudeUserText(p)).toBeNull();
+      expect(lastPromptMark("claude_code", newestFirst([...earlier, p]))).toBe("u0");
+    }
+    // 中断の印は今までどおりターンの終わり
+    expect(
+      claudeTurnEnd(
+        newestFirst([
+          ...earlier,
+          appPrompt("u1", [{ type: "text", text: "[Request interrupted by user]" }]),
+        ]),
+      ),
+    ).toBe("ended");
   });
 });

@@ -2,8 +2,9 @@
  * Claude Code のトランスクリプト（projects/<enc-cwd>/<sessionId>.jsonl）のパース（ai-session-ingestion 1.1）。
  *
  * - ターンは origin.kind=="human" / "task-notification" の user レコードで始まる。turnKey は promptId（無ければ uuid。U6）
- * - Agent SDK の上のアプリ（T3 Code など。entrypoint が sdk-* 以外）は origin を書かない。promptSource=="sdk" で本文が文字列の
- *   user レコードを origin.kind=="human" と同じに扱う（D-360）。entrypoint が sdk-*（プログラム経由。D-342）のものは扱わない
+ * - Agent SDK の上のアプリ（T3 Code・Orca など。entrypoint が sdk-* 以外）は origin を書かない。promptSource=="sdk" で
+ *   本文が文字列か、text のブロックを含み tool_result を含まない配列の user レコードを origin.kind=="human" と同じに扱う
+ *   （D-360。規則は prompt-origin.ts）。entrypoint が sdk-*（プログラム経由。D-342）のものは扱わない
  * - task-notification 起点のターンは initiator='system'（人間入力ではない）
  * - ターンの gitBranch / cwd はターン内で最後のレコードの値
  * - system/turn_duration か assistant.stop_reason=="end_turn" で終了
@@ -24,6 +25,7 @@ import { homedir } from "node:os";
 import { pickAllowed } from "../../allowlist.ts";
 import { textTraits } from "../../closing-question.ts";
 import { trimClaudeProjectPath, trimCodexScratchCwd } from "../../hook-allowlist.ts";
+import { isInterruptMarker, isSdkAppPrompt } from "../../prompt-origin.ts";
 import { promptSubject, promptText } from "../../prompt-traits.ts";
 import { readJsonlIncremental } from "../../readers/jsonl.ts";
 import { cleanTitle } from "../../title.ts";
@@ -199,18 +201,6 @@ function rawAssistantLastText(raw: Rec): string | undefined {
   return last;
 }
 
-function rawIsInterruptMarker(raw: Rec): boolean {
-  const content = (raw.message as Rec | undefined)?.content;
-  const first = Array.isArray(content)
-    ? (
-        content.find((c) => c && typeof c === "object" && (c as Rec).type === "text") as
-          | Rec
-          | undefined
-      )?.text
-    : content;
-  return typeof first === "string" && first.startsWith("[Request interrupted");
-}
-
 function turnStatus(t: OpenTurn): TurnEvent["status"] {
   if (t.error) return "error";
   if (t.interrupted) return "interrupted";
@@ -312,19 +302,15 @@ export function readTranscript(
     }
     // 本文に触れる判定はここで済ませ、以降は許可リストを通した r だけを使う
     const traits = type === "assistant" ? textTraits(rawAssistantLastText(raw as Rec)) : null;
-    const interruptMarker = type === "user" ? rawIsInterruptMarker(raw as Rec) : false;
+    const interruptMarker = type === "user" ? isInterruptMarker(raw) : false;
     const subject =
       type === "user"
         ? promptSubject(promptText(((raw as Rec).message as Rec | undefined)?.content))
         : null;
     const usablePrompt = subject !== null;
-    // Agent SDK の上のアプリ（T3 Code など。D-360）の人の入力: origin が無く promptSource が sdk、本文が文字列の user
-    // レコード。本文には触れず型だけを見る。entrypoint が sdk-* のもの（プログラム経由。D-342）は下で除く
-    const appPrompt =
-      type === "user" &&
-      (raw as Rec).promptSource === "sdk" &&
-      typeof ((raw as Rec).message as Rec | undefined)?.content === "string" &&
-      !interruptMarker;
+    // Agent SDK の上のアプリ（T3 Code・Orca など。D-360）の人の入力: origin が無く promptSource が sdk の user レコード
+    // （本文は文字列か text のブロックの配列。規則は prompt-origin.ts）。entrypoint が sdk-*（プログラム経由。D-342）のものは除く
+    const appPrompt = type === "user" && isSdkAppPrompt(raw, c.entrypoint);
     // `summary` の行は要約の文字列だけをその場で題名の候補にする（本文のキーなので許可リストには入れない）
     const summaryTitle =
       type === "summary" && ctx.privacy.storeTitles ? cleanTitle((raw as Rec).summary) : null;
@@ -381,11 +367,7 @@ export function readTranscript(
     if (cwd) c.cwd = cwd;
 
     if (type === "user") {
-      const origin =
-        str((r.origin as Rec | undefined)?.kind) ??
-        (appPrompt && !(str(r.entrypoint) ?? c.entrypoint ?? "").startsWith("sdk-")
-          ? "human"
-          : undefined);
+      const origin = str((r.origin as Rec | undefined)?.kind) ?? (appPrompt ? "human" : undefined);
       if (
         (origin === "human" || origin === "task-notification") &&
         at !== undefined &&

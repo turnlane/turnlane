@@ -3,12 +3,14 @@
  * readTailRecords の戻り値）から、AI の最後の発言の文を取り出す。
  *
  * - ここの関数は本文を返す。呼び出し元（デーモン）は戻り値を応答にだけ入れ、DB・ログ・SSE・MCP・通知に渡さない
- * - 「最後」の境界: パーサと同じターン（Claude Code は人の指示・task-notification の user レコード、Codex は task_started /
- *   UserMessage）の中で、最後のツール呼び出しより後の文のまとまり。文が無ければ（ツールの結果を待っている間）、その前の
- *   ツール呼び出しまでの文。まとまりの中の文は改行 2 つでつなぐ（Claude Code は 1 つのメッセージの text を別々のレコードに
+ * - 「最後」の境界: パーサと同じターン（Claude Code は人の指示（Agent SDK の上のアプリの入力を含む。prompt-origin.ts）・
+ *   task-notification の user レコード、Codex は task_started / UserMessage）の中で、最後のツール呼び出しより後の文の
+ *   まとまり。文が無ければ（ツールの結果を待っている間）、その前のツール呼び出しまでの文。まとまりの中の文は改行 2 つでつなぐ（Claude Code は 1 つのメッセージの text を別々のレコードに
  *   書くことがある）。thinking・Reasoning・ツールの入出力は含めない
  * - ターンに文がまだ無ければ null（前のターンの文は出さない）
  */
+
+import { claudePromptOrigin } from "./prompt-origin.ts";
 
 type Rec = Record<string, unknown>;
 
@@ -41,7 +43,7 @@ export function claudeLastReply(records: readonly unknown[]): string | null {
     const r = rec(r0);
     if (r.isSidechain === true) continue;
     if (r.type === "user") {
-      const origin = rec(r.origin).kind;
+      const origin = claudePromptOrigin(r);
       if ((origin === "human" || origin === "task-notification") && r.isMeta !== true) break;
       const content = rec(r.message).content;
       if (Array.isArray(content) && content.some((x) => rec(x).type === "tool_result")) seg.tool();
@@ -144,7 +146,7 @@ export function codexLastReply(records: readonly unknown[]): string | null {
 /**
  * 記録の末尾（新しい順）がターンの終わりか（次の指示を送ってよいか。ADR 0019 の Decision 11）。パーサのターンの終わりと同じ:
  * Claude Code は system の turn_duration・stop_reason が end_turn の assistant・API エラー・中断の印。人の指示
- * （origin.kind が human / task-notification）・ツールの結果・途中の発言（end_turn でない assistant）が先に来れば動作中
+ * （origin.kind が human / task-notification と Agent SDK の上のアプリの入力。prompt-origin.ts）・ツールの結果・途中の発言（end_turn でない assistant）が先に来れば動作中
  * （running）。自動圧縮の要約（isCompactSummary）・メタの user は指示ではないので読み飛ばす。どれも無ければ unknown
  */
 export function claudeTurnEnd(records: readonly unknown[]): "ended" | "running" | "unknown" {
@@ -168,7 +170,7 @@ export function claudeTurnEnd(records: readonly unknown[]): "ended" | "running" 
       if (typeof first === "string" && first.startsWith("[Request interrupted")) return "ended";
       // 動作中の根拠になる user はパーサのターンの始まりと同じもの（人の指示・task-notification）と、ツールの結果だけ。
       // 自動圧縮の要約（isCompactSummary。origin 無し・本文は文字列）などほかの user は指示ではないので読み飛ばす
-      const origin = rec(r.origin).kind;
+      const origin = claudePromptOrigin(r);
       if (origin === "human" || origin === "task-notification") return "running";
       if (Array.isArray(content) && content.some((c) => rec(c).type === "tool_result"))
         return "running";
@@ -226,7 +228,7 @@ export function lastPromptMark(tool: string, records: readonly unknown[]): strin
       continue;
     }
     if (r.type !== "user" || r.isSidechain === true) continue;
-    const prompt = r.isMeta !== true && rec(r.origin).kind === "human";
+    const prompt = r.isMeta !== true && claudePromptOrigin(r) === "human";
     if (!prompt && !typedCommand(r)) continue;
     if (typeof r.uuid === "string") return r.uuid;
     if (typeof r.promptId === "string") return r.promptId;
