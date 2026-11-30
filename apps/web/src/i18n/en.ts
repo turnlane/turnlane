@@ -1269,6 +1269,7 @@ export const en = {
   "menu.more": "More actions",
   "bulk.clear": "Clear selection",
   "top.new": "New",
+  "top.free": "Free time",
   "top.newTask": "New task",
   "top.newEvent": "New event",
   "legend.open": "Legend",

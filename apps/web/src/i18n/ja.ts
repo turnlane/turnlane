@@ -1234,6 +1234,7 @@ export const ja: Dict = {
   "menu.more": "その他の操作",
   "bulk.clear": "選択を解除",
   "top.new": "新規",
+  "top.free": "空き時間",
   "top.newTask": "新しいタスク",
   "top.newEvent": "新しい予定",
   "legend.open": "凡例",

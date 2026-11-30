@@ -6,13 +6,57 @@
  * 3. 文は手で直せて、⌘⏎（コピー）で直した文がクリップボードに入り、画面が閉じる
  * 4. ⌘K の「空き時間を送る」と ⇧F でも開き、Esc で閉じる
  * 5. 文に予定の題は入らない
+ * 6. 上部バーの「空き時間」（「記録」の隣）を押しても、キー（Tab で届いて Enter）でも開き、今日から 7 日・30 分で始まる。
+ *    ボード・デイビュー以外（自分の番）にも出る。1024px でも上部バーがあふれない
  *
- * TURNLANE_E2E_SHOTS=<dir> なら、日本語の明るい・英語の暗い で画面を撮る
+ * TURNLANE_E2E_SHOTS=<dir> なら、日本語の明るい・英語の暗い で画面と上部バーを撮る
  */
 import { join } from "node:path";
 import type { Page } from "playwright";
 import type { BoardResponse, FreeSlotsResponse } from "../packages/core/src/api/index.ts";
 import type { Ctx, Suite } from "./harness.ts";
+
+/** 上部バーだけを撮る */
+async function shootHeader(page: Page, name: string) {
+  const dir = process.env.TURNLANE_E2E_SHOTS;
+  if (!dir) return;
+  await page.waitForTimeout(250);
+  await page
+    .locator("header")
+    .first()
+    .screenshot({ path: join(dir, `free-header-${name}.png`) });
+}
+
+/** 上部バーがあふれていないか（折り返さず、はみ出したら省く。D-193 B-1）と、「空き時間」がバーの中に見えているか */
+async function headerFits(page: Page): Promise<{ ok: boolean; detail: string }> {
+  return page.evaluate(() => {
+    const h = document.querySelector("header") as HTMLElement;
+    const b = document.querySelector('[data-testid="open-free"]') as HTMLElement | null;
+    if (!b) return { ok: false, detail: "no button" };
+    const hr = h.getBoundingClientRect();
+    const br = b.getBoundingClientRect();
+    const ok =
+      h.scrollWidth <= h.clientWidth + 1 &&
+      br.left >= hr.left &&
+      br.right <= hr.right &&
+      br.width > 0;
+    return { ok, detail: `${h.scrollWidth}/${h.clientWidth} omit=${h.dataset.omit}` };
+  });
+}
+
+/**
+ * Tab で上部バーの「空き時間」まで進める。WebKit（macOS の既定）は Tab でボタンに止まらず、⌥Tab で止まる
+ * （システム設定の「キーボードナビゲーション」がオンなら Tab で止まる）
+ */
+async function tabTo(page: Page, testId: string, max = 60): Promise<boolean> {
+  const webkit = page.context().browser()?.browserType().name() === "webkit";
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press(webkit ? "Alt+Tab" : "Tab");
+    const at = await page.evaluate(() => document.activeElement?.getAttribute("data-testid"));
+    if (at === testId) return true;
+  }
+  return false;
+}
 
 async function shoot(page: Page, name: string) {
   const dir = process.env.TURNLANE_E2E_SHOTS;
@@ -150,10 +194,78 @@ async function run(t: Ctx) {
   );
   t.check("key: back to the defaults", (await textBecomes(page, def.text)) === def.text);
   await page.keyboard.press("Escape");
+  await page.waitForSelector(dialog, { state: "detached", timeout: 2000 }).catch(() => {});
+
+  // 6. 上部バーの「空き時間」: 「記録」の直後・「新規」の前
+  const order = await page.evaluate(() =>
+    [...document.querySelectorAll("header [data-testid]")]
+      .map((e) => e.getAttribute("data-testid"))
+      .filter((x) => x === "open-record" || x === "open-free" || x === "new-button"),
+  );
+  t.check(
+    "header: Free time sits right after Record, before New",
+    order.join(",") === "open-record,open-free,new-button",
+    order.join(","),
+  );
+  await shootHeader(page, "ja-light");
+  await page.getByTestId("open-free").click();
+  t.check(
+    "header: clicking Free time opens it with 7 days from today",
+    (await page
+      .waitForSelector(dialog, { timeout: 3000 })
+      .then(() => true)
+      .catch(() => false)) && (await textBecomes(page, def.text)) === def.text,
+  );
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(dialog, { state: "detached", timeout: 2000 }).catch(() => {});
+  // キーで届く: Tab で進めて Enter
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  const reached = await tabTo(page, "open-free");
+  t.check(
+    "header: Tab reaches Free time (with the focus ring)",
+    reached &&
+      (await page.evaluate(() => document.activeElement?.matches(":focus-visible") ?? false)),
+  );
+  await page.keyboard.press("Enter");
+  t.check(
+    "header: Enter on Free time opens it",
+    await page
+      .waitForSelector(dialog, { timeout: 3000 })
+      .then(() => true)
+      .catch(() => false),
+  );
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(dialog, { state: "detached", timeout: 2000 }).catch(() => {});
+  // ボード・デイビュー以外（自分の番）でも出て、開く
+  await page.goto(`${board.base}/queue`);
+  await page.waitForSelector('[data-testid="open-free"]', { timeout: 10000 });
+  t.check(
+    "header: Your turn has Free time but no Record",
+    (await page.getByTestId("open-record").count()) === 0,
+  );
+  await page.getByTestId("open-free").click();
+  t.check(
+    "header: Free time opens it from Your turn too",
+    (await page
+      .waitForSelector(dialog, { timeout: 3000 })
+      .then(() => true)
+      .catch(() => false)) && (await textBecomes(page, def.text)) === def.text,
+  );
+  await page.keyboard.press("Escape");
+  // 狭い幅（最小 1024px）: あふれない
+  for (const path of ["/day", "/board", "/queue"]) {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await page.goto(`${board.base}${path}`);
+    await page.waitForSelector('[data-testid="open-free"]', { timeout: 10000 });
+    await page.waitForTimeout(400);
+    const fit = await headerFits(page);
+    t.check(`header: fits at 1024px on ${path} (ja)`, fit.ok, fit.detail);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   // 英語・暗い
   await board.api("PUT", "/settings/ui", { language: "en", theme: "dark" });
-  await page.reload();
+  await page.goto(`${board.base}/day`);
   await page.waitForSelector('[data-testid="day-free"]', { timeout: 15000 });
   await page.waitForTimeout(300);
   await page.locator('[data-testid="day-free"]').click();
@@ -167,6 +279,18 @@ async function run(t: Ctx) {
   const en14 = await free("days=14&min=90&lang=en&tz=1");
   t.check("en: 14 days, 90 min", (await textBecomes(page, en14.text)) === en14.text, en14.text);
   await shoot(page, "en-dark-14days-90");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(dialog, { state: "detached", timeout: 2000 }).catch(() => {});
+  await shootHeader(page, "en-dark");
+  for (const path of ["/day", "/board"]) {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await page.goto(`${board.base}${path}`);
+    await page.waitForSelector('[data-testid="open-free"]', { timeout: 10000 });
+    await page.waitForTimeout(400);
+    const fit = await headerFits(page);
+    t.check(`header: fits at 1024px on ${path} (en)`, fit.ok, fit.detail);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await board.api("PUT", "/settings/ui", { language: "ja", theme: "light" });
 }
 

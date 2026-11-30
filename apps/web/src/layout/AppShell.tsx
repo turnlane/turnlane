@@ -16,6 +16,7 @@ import {
   ChevronRight,
   CircleArrowRight,
   CircleCheck,
+  Clock,
   Columns3,
   Folder,
   Inbox,
@@ -187,9 +188,9 @@ const PAGE_TITLE: Record<string, MessageKey> = {
 /**
  * 上部バー（52px。確定デザイン）: ボード・デイビューは ‹ › 今日・日付（押すと日付を選ぶ）・3日 / 週 / 日。自分の番の画面と Inbox は
  * 題名と数の丸（Inbox のレビュー v1）。
- * 右に「＋ 新規 ▾」（無彩色の主ボタン）・検索・自分の番の件数（言葉付き）。
+ * 右に「記録」（ボード・デイビュー）・「空き時間」・「＋ 新規 ▾」（無彩色の主ボタン）・検索・自分の番の件数（言葉付き）。
  * 折り返さない。入らないときは次の順に省く（B-1 (1)。はみ出したら 1 つ省いて測り直す。固定の px の閾値は置かない）:
- * 1 日付の曜日 → 2 件数の括弧の中 → 3 検索の文字とキー → 4 「新規」の文字 → 5 件数の語
+ * 1 日付の曜日 → 2 件数の括弧の中 → 3 検索の文字とキー → 4 「空き時間」と「新規」の文字 → 5 件数の語
  */
 function TopBar({ queue }: { queue: QueueItem[] }) {
   const { t, dayLabel, locale } = useI18n();
@@ -333,6 +334,8 @@ function TopBar({ queue }: { queue: QueueItem[] }) {
       <div className="min-w-0 flex-1" />
       {/* 記録（D-192 §3.1、D-221）: デイビュー・3日ボード・週表示。押すと右のパネル、開いている間は沈んだ面、もう一度押すと閉じる */}
       {onDay || onBoard ? <RecordButton /> : null}
+      {/* 空き時間を送る（ux-mvp 4.25）: 枠のある画面ならどこでも。「新規」と同じ段で文字を省いてアイコンだけに */}
+      <FreeButton compact={omit >= 4} />
       <NewButton compact={omit >= 4} />
       {omit >= 3 ? (
         <IconButton
@@ -418,6 +421,29 @@ function RecordButton() {
     >
       <NotebookText size={16} strokeWidth={1.5} aria-hidden="true" />
       {t("nav.record")}
+    </button>
+  );
+}
+
+/**
+ * 上部の「空き時間」（ux-mvp 4.25）: 押すと空き時間を送る画面。⇧F・⌘K と同じく今日から 7 日・30 分で始まる。
+ * 見た目は「記録」と同じ（文字のボタン、ホバーで沈んだ面）。狭ければアイコンだけにして、名前は aria-label とツールチップに
+ */
+export function FreeButton({ compact = false }: { compact?: boolean }) {
+  const { t } = useI18n();
+  const keys = keyHint("shareFree");
+  return (
+    <button
+      type="button"
+      onClick={() => setUi({ freeOpen: true, palette: null, helpOpen: false })}
+      aria-haspopup="dialog"
+      aria-label={t("top.free")}
+      data-testid="open-free"
+      title={keys ? `${t("free.open")} · ${keys}` : t("free.open")}
+      className="flex h-7 shrink-0 items-center gap-1.5 rounded-card px-2.5 text-body text-fg2 hover:bg-sunken hover:text-fg"
+    >
+      <Clock size={16} strokeWidth={1.5} aria-hidden="true" />
+      {compact ? null : t("top.free")}
     </button>
   );
 }
