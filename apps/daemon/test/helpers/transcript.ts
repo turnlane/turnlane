@@ -39,6 +39,8 @@ export function claudeTranscript(
     entrypoint?: string;
     /** Agent SDK の上のアプリ（T3 Code など）の形: 人の入力に origin を書かず promptSource が sdk（D-360） */
     sdkPrompts?: boolean;
+    /** Orca の形: 人の入力の本文を text のブロックの配列で書く（D-360） */
+    blockPrompts?: boolean;
   },
 ): ClaudeWriter {
   const path = `${root}/projects/${opts.enc ?? opts.cwd.replaceAll(/[/.]/g, "-")}/${opts.sid}.jsonl`;
@@ -66,7 +68,12 @@ export function claudeTranscript(
         ...(opts.sdkPrompts && !o.origin
           ? { promptSource: "sdk", turnOrigin: "sdk" }
           : { origin: { kind: o.origin ?? "human" }, promptSource: "typed" }),
-        message: { role: "user", content: o.text ?? "(prompt)" },
+        message: {
+          role: "user",
+          content: opts.blockPrompts
+            ? [{ type: "text", text: o.text ?? "(prompt)" }]
+            : (o.text ?? "(prompt)"),
+        },
       });
       return prompt;
     },

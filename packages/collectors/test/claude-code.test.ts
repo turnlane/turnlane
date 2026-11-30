@@ -677,7 +677,7 @@ describe("claude_code: Agent SDK の上のアプリ（T3 Code など。D-360）"
     const path = join(d, "projects", "-fixture-repo-f", `${SID}.jsonl`);
     const stream = { key: "x", kind: "jsonl" as const, path, priority: "recent" as const };
     const ctx = fixtureCtx({ privacy: { storeTitles: true, storeDetails: true } });
-    const r = readTranscript(CLAUDE_CODE, 9, stream, null, ctx);
+    const r = readTranscript(CLAUDE_CODE, 10, stream, null, ctx);
     const carry = r.next.carry as { promptAt?: number; human: boolean };
     const t = turns(r.events).map((x) => [x.status, x.initiator, x.instruction ?? null]);
     const s = r.events.find((e) => e.kind === "session_seen");
@@ -963,7 +963,7 @@ describe("claude_code: API エラーの後に同じターンが続いた（/logi
     const ctx = fixtureCtx();
     const turnOf = (ev: NormalizedEvent[]) =>
       ev.find((e): e is TurnEvent => e.kind === "turn")?.status;
-    const first = readTranscript(CLAUDE_CODE, 9, stream, null, ctx);
+    const first = readTranscript(CLAUDE_CODE, 10, stream, null, ctx);
     expect(turnOf(first.events)).toBe("error");
     writeFileSync(
       path,
@@ -972,7 +972,7 @@ describe("claude_code: API エラーの後に同じターンが続いた（/logi
         .join("\n")}\n`,
       { flag: "a" },
     );
-    const next = readTranscript(CLAUDE_CODE, 9, stream, first.next, ctx);
+    const next = readTranscript(CLAUDE_CODE, 10, stream, first.next, ctx);
     expect(turnOf(next.events)).toBe("completed");
   });
 });

@@ -16,6 +16,7 @@ import {
   makeEnv,
   type TestEnv,
 } from "./helpers/env.ts";
+import { claudeTranscript } from "./helpers/transcript.ts";
 
 let env: TestEnv;
 afterEach(async () => {
@@ -109,7 +110,48 @@ describe("取り込みパイプライン（phase0-plan 3.2、M1-2）", () => {
         "SELECT min(parser_version) AS v FROM ingest_cursor WHERE source_id IN (SELECT id FROM ai_source WHERE tool = 'claude_code')",
       )
       .get()?.v;
-    expect(v).toBe(9);
+    expect(v).toBe(10);
+  });
+
+  test("版 9 で直す前の規則で読み、ノイズにした Orca の形のセッションは、版 10 の読み直しで人の入力ありに直りターンができる（D-360）", async () => {
+    env = makeEnv();
+    const tr = claudeTranscript(join(env.home, ".claude"), {
+      sid: "00000000-0000-4000-8000-0000000000c1",
+      cwd: "/w/app",
+      branch: "feat/orca",
+      entrypoint: "orca",
+      sdkPrompts: true,
+      blockPrompts: true,
+    });
+    const T0 = Date.UTC(2026, 8, 3, 1);
+    tr.human(T0, { text: "Fix the flaky fixture test" });
+    tr.assistantEnd(T0 + 60_000, "Done.");
+    await env.supervisor.start();
+    await env.supervisor.whenIdle();
+    const state = () => ({
+      session: env.sqlite
+        .query("SELECT has_human_input, is_noise FROM ai_session WHERE is_subagent = 0")
+        .all(),
+      turns: env.sqlite.query<{ n: number }, []>("SELECT count(*) AS n FROM ai_turn").get()?.n,
+    });
+    const fixed = { session: [{ has_human_input: 1, is_noise: 0 }], turns: 1 };
+    expect(state()).toEqual(fixed);
+    // 版 9（直す前の規則）で読んだ状態: 人の入力なし・ノイズ・ターン 0 件、カーソルは版 9 で終わりまで読んだ
+    env.sqlite.run("DELETE FROM ai_instruction");
+    env.sqlite.run("DELETE FROM ai_turn");
+    env.sqlite.run("UPDATE ai_session SET has_human_input = 0, is_noise = 1");
+    env.sqlite.run("UPDATE ingest_cursor SET parser_version = 9");
+    expect(state()).toEqual({ session: [{ has_human_input: 0, is_noise: 1 }], turns: 0 });
+    // ファイルは変わらないまま、版が違うので走査で先頭から読み直す
+    await env.supervisor.scanAll();
+    await env.supervisor.whenIdle();
+    expect(state()).toEqual(fixed);
+    const v = env.sqlite
+      .query<{ v: number }, []>(
+        "SELECT min(parser_version) AS v FROM ingest_cursor WHERE source_id IN (SELECT id FROM ai_source WHERE tool = 'claude_code')",
+      )
+      .get()?.v;
+    expect(v).toBe(10);
   });
 
   test("元ファイルが消えても行は残し、transcript_missing_at を記録する", async () => {
